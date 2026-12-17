@@ -5,14 +5,18 @@ from a sub-agent. For each agent named in RULES, every simple command of the lin
 with one of that agent's allowed prefixes, word for word, and what follows the prefix must pass
 the rule's argument check (an allowlist, so abbreviated or unknown flags are refused); anything
 else is blocked with exit code 2. Other agents and the main session are not checked.
+git's leading `--no-pager` and `-C <project dir>` are dropped first: `git -C <project> status`
+is `git status`, while `-C` towards any other folder is refused.
 This is a guard rail, not a sandbox: `pytest` runs test code, for one.
 """
 
 import json
+import os
 import shlex
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import NoReturn
 
 Prefix = tuple[str, ...]
@@ -128,10 +132,23 @@ def block(agent: str, reason: str) -> NoReturn:
     sys.exit(2)
 
 
-def check_simple_command(agent: str, words: list[str]) -> None:
+def strip_git_options(words: list[str], cwd: Path, project: Path) -> list[str]:
+    """Drop git's leading `--no-pager` and `-C <dir>` when dir is the project, keep the rest."""
+    rest = words[1:]
+    while rest:
+        if rest[0] == "--no-pager":
+            rest = rest[1:]
+        elif rest[0] == "-C" and len(rest) > 1 and (cwd / rest[1]).resolve() == project:
+            rest = rest[2:]
+        else:
+            break
+    return ["git", *rest]
+
+
+def check_simple_command(agent: str, words: list[str], cwd: Path, project: Path) -> None:
     """Block a simple command unless an allowed rule matches it, arguments included."""
-    if words[0] == "git":  # `git --no-pager diff` is still `git diff`
-        words = ["git", *(word for word in words[1:] if word != "--no-pager")]
+    if words[0] == "git":  # `git --no-pager -C <project> diff` is still `git diff`
+        words = strip_git_options(words, cwd, project)
     refusal = f"'{' '.join(words)}' is not allowed."
     # Longest prefix first, so an exact command wins over a shorter one
     for rule in sorted(RULES[agent], key=lambda rule: -len(rule.prefix)):
@@ -149,6 +166,8 @@ def main() -> None:
     agent = payload.get("agent_type")
     if agent not in RULES:
         return
+    cwd = Path(payload.get("cwd") or ".").resolve()
+    project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or cwd).resolve()
     command = payload.get("tool_input", {}).get("command", "")
     found = [sign for sign in SHELL_REWRITES if sign in command]
     if found:
@@ -167,7 +186,7 @@ def main() -> None:
             if set(token) & set("<>()"):
                 block(agent, f"'{token}' (redirections and subshells) is not allowed.")
             if words:
-                check_simple_command(agent, words)
+                check_simple_command(agent, words, cwd, project)
             words = []
         else:
             words.append(token)
