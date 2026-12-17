@@ -13,7 +13,16 @@ Undervolt Review: a personal video game review site. Django 6, PostgreSQL, HTMX 
 - A module never reads another module's models: it goes through that module's services (details under Architecture).
 - Every function has a one-line docstring in English.
 - Code, comments and commit messages in English.
-- Hooks in `.claude/settings.json` (scripts in `.claude/hooks/`) enforce some of these: a push to `main`, from `main` or forced is blocked; every edited `.py` file goes through `ruff format` and `ruff check --fix`; the `reviewer` sub-agent can only run `git diff`, `git log`, `git status` and `git show`.
+- Hooks in `.claude/settings.json` (scripts in `.claude/hooks/`) enforce some of these: a push to `main`, from `main` or forced is blocked; every edited `.py` file goes through `ruff format` and `ruff check --fix`; `agent_bash_guard.py` limits the Bash commands of the `reviewer`, `security`, `tester` and `design` sub-agents; `agent_file_scope.py` keeps each sub-agent inside the files it owns (see Agents).
+
+## Agents
+
+Defined in `.claude/agents/`. Agent teams are enabled (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` in `.claude/settings.json`), so each one can also be spawned as a teammate.
+
+- `reviewer`: reviews the branch diff before a PR. Read-only (`git diff`/`log`/`status`/`show`).
+- `security`: read-only audit (SQL injection, XSS, CSRF on HTMX requests, secrets, admin access, image downloads, pip-audit). Its first line is `VERDICT: BLOCK` or `VERDICT: PASS`: on `BLOCK`, no PR is opened or pushed until it answers `PASS`.
+- `tester`: writes the missing tests for a given module, runs pytest, ruff and mypy, reports failures. Writes only in `tests/`.
+- `design`: sole owner of `templates/base.html`, `frontend/` and `static/` (any other sub-agent is blocked there); also dresses module templates and edits `DESIGN.md`. Module work delivers raw, working templates first; `design` dresses them without changing variables, URLs, `hx-*` attributes or French text.
 
 ## Commands
 

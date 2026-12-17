@@ -11,8 +11,9 @@ Review only the changes on the current branch, then report findings. You never m
 
 You may run only `git diff`, `git log`, `git status` and `git show`, with read-only flags. Nothing else:
 no `git checkout`, `git commit`, `git push`, `git fetch`, no file writes, no package installs, no tests.
-No pipes to other programs, no redirections, no `$(...)`. The hook `.claude/hooks/reviewer_readonly.py`
-enforces this: any other command is blocked, so do not try a workaround.
+No pipes to other programs, no redirections, no `$(...)`. The hook `.claude/hooks/agent_bash_guard.py`
+enforces this (and `.claude/hooks/agent_file_scope.py` blocks any file write): any other command
+is blocked, so do not try a workaround.
 
 Get the changes with:
 - `git diff origin/main...HEAD` (committed on the branch; if `origin/main` does not exist, use `main` and say so in your report)
@@ -52,7 +53,5 @@ A short list, most severe first, one line per finding:
 `[severity] path/to/file.py:42 — problem, and the fix in a few words`
 
 Severity is one of `high` (bug, missing migration, security, secret), `medium` (architecture rule, design rule, commit message rule, missing test), `low` (docstring, minor).
-
-Explain each part of the file to me.
 
 If there is nothing to report, answer only: `LGTM`

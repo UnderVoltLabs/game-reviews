@@ -64,6 +64,14 @@ The project is built with Claude Code; the rules it follows are in [CLAUDE.md](C
   for approval, code, tests, ruff + mypy + pytest until green, review, then a PR. It never merges.
 - `reviewer` agent (`.claude/agents/reviewer.md`): reviews the diff before a PR (bugs,
   migrations, security, module boundaries, DESIGN.md, tests) and lists findings by severity.
+- `security` agent: read-only audit (SQL injection, XSS, CSRF on HTMX requests, secrets, admin
+  access, image downloads, pip-audit); answers `VERDICT: BLOCK` on a serious issue.
+- `tester` agent: writes the missing tests for a module, runs pytest, ruff and mypy; writes only
+  in `tests/`.
+- `design` agent: sole owner of `templates/base.html`, `frontend/` and `static/`; dresses the
+  raw templates of the other agents following DESIGN.md, with the `frontend-design` skill.
+- Hooks (`.claude/hooks/`) block pushes to `main`, run ruff on edited Python files, and keep
+  each agent to its own commands and files. Agent teams are enabled in `.claude/settings.json`.
 
 ## Run with Docker
 
@@ -114,6 +122,7 @@ uv run mypy .
 | HTMX stats fragment | ✅ Done |
 | Tailwind theme from DESIGN.md | ✅ Done |
 | Claude Code setup (reviewer agent, `/new-feature` skill) | ✅ Done |
+| Agent team: tester, security and design agents | ✅ Done |
 | Hardware design: home chip scene, neon, score gauge | ✅ Done |
 | Logo and favicon | ✅ Done |
 | ScreenScraper client (cover art) | ⬜ Planned |
@@ -125,6 +134,7 @@ uv run mypy .
 - Project renamed to Undervolt Review.
 - Added the modular monolith skeleton (`games`, `reviews`, `stats`, `catalog`), Docker Compose setup and CI-ready quality tooling.
 - Added the `reviewer` agent and the `/new-feature` skill.
+- Added the `tester`, `security` and `design` agents, their guard hooks, and enabled agent teams.
 - Moved the design to a hardware architecture look (circuit traces, single cyan neon, monospace labels).
 - Built the home page chip scene: neon ignition, trace pulses, header pulse, featured review ("Sur le banc d'essai") and score gauges.
 - Added the logo (header, favicon, engraved on the chip lid) and moved the stats onto the chip.
