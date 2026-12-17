@@ -5,8 +5,9 @@ from a sub-agent. For each agent named in RULES, every simple command of the lin
 with one of that agent's allowed prefixes, word for word, and what follows the prefix must pass
 the rule's argument check (an allowlist, so abbreviated or unknown flags are refused); anything
 else is blocked with exit code 2. Other agents and the main session are not checked.
-git's leading `--no-pager` and `-C <project dir>` are dropped first: `git -C <project> status`
-is `git status`, while `-C` towards any other folder is refused.
+git's leading `--no-pager` and `-C <dir>` options are dropped first when git ends up in the
+project folder (each `-C` relative to the previous one, no `~`): `git -C <project> status` is
+`git status`, while git sent to any other folder is refused.
 This is a guard rail, not a sandbox: `pytest` runs test code, for one.
 """
 
@@ -24,8 +25,9 @@ Prefix = tuple[str, ...]
 ArgsCheck = Callable[[list[str]], str | None]
 
 # Characters bash rewrites after the hook has read the line: quoting ($'...'), brace and
-# glob expansion, variables, command substitution. A flag could hide behind any of them.
-SHELL_REWRITES = ("$", "`", "{", "}", "*", "?", "[")
+# glob expansion, variables, command substitution, and backslashes (a backslash-newline joins
+# two lines into one word). A flag could hide behind any of them.
+SHELL_REWRITES = ("$", "`", "{", "}", "*", "?", "[", "\\")
 PUNCTUATION = ";&|<>()"
 
 # git options that write files or run other programs (also refused when abbreviated)
@@ -133,16 +135,20 @@ def block(agent: str, reason: str) -> NoReturn:
 
 
 def strip_git_options(words: list[str], cwd: Path, project: Path) -> list[str]:
-    """Drop git's leading `--no-pager` and `-C <dir>` when dir is the project, keep the rest."""
-    rest = words[1:]
+    """Drop git's leading `--no-pager` and `-C <dir>` options when git ends up in the project."""
+    rest, folder, moved = words[1:], cwd, False
     while rest:
         if rest[0] == "--no-pager":
             rest = rest[1:]
-        elif rest[0] == "-C" and len(rest) > 1 and (cwd / rest[1]).resolve() == project:
-            rest = rest[2:]
+        elif rest[0] == "-C" and len(rest) > 1 and not rest[1].startswith("~"):
+            try:  # each -C is relative to the previous one, as git reads them
+                folder = (folder / rest[1]).resolve()
+            except (OSError, ValueError, RuntimeError):
+                return words
+            rest, moved = rest[2:], True
         else:
             break
-    return ["git", *rest]
+    return words if moved and folder != project else ["git", *rest]
 
 
 def check_simple_command(agent: str, words: list[str], cwd: Path, project: Path) -> None:
