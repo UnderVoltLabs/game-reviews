@@ -7,7 +7,7 @@ means read-only). The design agent is the only agent that may write its own file
 (DESIGN_OWNED), so any other agent is blocked there, and it may only write markup, style,
 docs and image files (DESIGN_EXTENSIONS): no Python it could then run through pytest.
 Only Edit, Write and NotebookEdit go through this hook: Bash writes are not seen here.
-The main session is not checked.
+The main session is not checked; any agent whose definition cannot be resolved is blocked.
 """
 
 import json

@@ -5,8 +5,10 @@ carries its teammate name instead (`security-audit`), with no field naming its d
 Claude Code records the definition of both in a metadata file written at spawn time:
 `<transcript_path without .jsonl>/subagents/agent-<agent_id>.meta.json`, where a teammate has
 `spawnedAgentType` and a sub-agent only `agentType`. That file is a Claude Code internal, not a
-documented hook field: when it cannot be read, the call is reported as UNRESOLVED so the hooks
-block it instead of letting a restricted agent through unchecked.
+documented hook field: when a call carrying an `agent_id` has no readable file, it is reported
+as UNRESOLVED so the hooks block it instead of letting a restricted agent through unchecked.
+A call with `agent_type` but no `agent_id` is a main session started with `claude --agent`:
+its `agent_type` is its definition. Out-of-process (split-pane) teammates are not verified.
 """
 
 import json
@@ -32,6 +34,8 @@ def resolve_agent(payload: dict[str, object]) -> str | None:
     agent = payload.get("agent_type")
     if not isinstance(agent, str) or not agent:
         return None
+    if "agent_id" not in payload:  # a main session started with `claude --agent <name>`
+        return agent
     path = meta_path(payload)
     try:
         meta = json.loads(path.read_text()) if path else None
@@ -45,8 +49,14 @@ def resolve_agent(payload: dict[str, object]) -> str | None:
 
 def unresolved_reason(payload: dict[str, object]) -> str:
     """Explain why an agent call is blocked when its definition could not be found."""
+    path = meta_path(payload)
+    where = (
+        f"its metadata file ({path}) is missing or unreadable"
+        if path
+        else "the hook input has no usable agent_id or transcript_path"
+    )
     return (
-        f"cannot tell which agent definition '{payload.get('agent_type')}' runs: its metadata "
-        f"file ({meta_path(payload)}) is missing or unreadable. Claude Code may have changed "
-        "where it records agents; update .claude/hooks/agent_identity.py."
+        f"cannot tell which agent definition '{payload.get('agent_type')}' runs: {where}. "
+        "Claude Code may have changed where it records agents; update "
+        ".claude/hooks/agent_identity.py."
     )

@@ -5,7 +5,8 @@ agent-team teammates alike (a teammate named `security-audit` is still the secur
 For each agent named in RULES, every simple command of the line must start
 with one of that agent's allowed prefixes, word for word, and what follows the prefix must pass
 the rule's argument check (an allowlist, so abbreviated or unknown flags are refused); anything
-else is blocked with exit code 2. Other agents and the main session are not checked.
+else is blocked with exit code 2. Other agents and the main session are not checked, except
+that any agent whose definition cannot be resolved is blocked.
 This is a guard rail, not a sandbox: `pytest` runs test code, for one.
 """
 
