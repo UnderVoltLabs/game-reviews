@@ -61,7 +61,9 @@ Rules:
 The project is built with Claude Code; the rules it follows are in [CLAUDE.md](CLAUDE.md).
 
 - `/new-feature <idea>` (`.claude/skills/new-feature/`): fresh branch from `main`, plan shown
-  for approval, code, tests, ruff + mypy + pytest until green, review, then a PR. It never merges.
+  for approval, code, then the `design` agent (if templates or CSS changed), the `tester` agent
+  until green, the `security` agent (must answer `PASS`) and the `reviewer` agent, then a PR.
+  It never merges.
 - `reviewer` agent (`.claude/agents/reviewer.md`): reviews the diff before a PR (bugs,
   migrations, security, module boundaries, DESIGN.md, tests) and lists findings by severity.
 - `security` agent: read-only audit (SQL injection, XSS, CSRF on HTMX requests, secrets, admin
@@ -135,6 +137,7 @@ uv run mypy .
 - Added the modular monolith skeleton (`games`, `reviews`, `stats`, `catalog`), Docker Compose setup and CI-ready quality tooling.
 - Added the `reviewer` agent and the `/new-feature` skill.
 - Added the `tester`, `security` and `design` agents, their guard hooks, and enabled agent teams.
+- `/new-feature` now runs the `design` (if needed), `tester`, `security` (must answer `PASS`) and `reviewer` agents before the PR.
 - Moved the design to a hardware architecture look (circuit traces, single cyan neon, monospace labels).
 - Built the home page chip scene: neon ignition, trace pulses, header pulse, featured review ("Sur le banc d'essai") and score gauges.
 - Added the logo (header, favicon, engraved on the chip lid) and moved the stats onto the chip.
