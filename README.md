@@ -61,19 +61,26 @@ Rules:
 The project is built with Claude Code; the rules it follows are in [CLAUDE.md](CLAUDE.md).
 
 - `/new-feature <idea>` (`.claude/skills/new-feature/`): fresh branch from `main`, plan shown
-  for approval, code, then the `design` agent (if templates or CSS changed), the `tester` agent
-  until green, the `security` agent (must answer `PASS`) and the `reviewer` agent, then a PR.
-  It never merges.
+  for approval, code with raw templates, then the `design` agent (if templates or CSS changed),
+  the `tester` agent until green, the `security` agent (must answer `PASS`) and the `reviewer`
+  agent, then a PR. After any fix, `tester` and `security` run again, and fixes to the design
+  agent's files go back to `design`. The agents run as sub-agents. It never merges.
 - `reviewer` agent (`.claude/agents/reviewer.md`): reviews the diff before a PR (bugs,
   migrations, security, module boundaries, DESIGN.md, tests) and lists findings by severity.
-- `security` agent: read-only audit (SQL injection, XSS, CSRF on HTMX requests, secrets, admin
-  access, image downloads, pip-audit); answers `VERDICT: BLOCK` on a serious issue.
-- `tester` agent: writes the missing tests for a module, runs pytest, ruff and mypy; writes only
-  in `tests/`.
-- `design` agent: sole owner of `templates/base.html`, `frontend/` and `static/`; dresses the
-  raw templates of the other agents following DESIGN.md, with the `frontend-design` skill.
+- `security` agent (`.claude/agents/security.md`): read-only audit (SQL injection, XSS, CSRF on
+  HTMX requests, secrets, admin access, image downloads, pip-audit); answers `VERDICT: BLOCK` on
+  a serious issue.
+- `tester` agent (`.claude/agents/tester.md`): writes the missing tests for a module, runs
+  pytest, ruff and mypy; writes only in `tests/`.
+- `design` agent (`.claude/agents/design.md`): sole owner of `templates/base.html`, `frontend/`
+  and `static/`; dresses the raw templates of the other agents following DESIGN.md, with the
+  `frontend-design` skill. It writes no `.js` (the Tailwind build could run it).
 - Hooks (`.claude/hooks/`) block pushes to `main`, run ruff on edited Python files, and keep
-  each agent to its own commands and files. Agent teams are enabled in `.claude/settings.json`.
+  each agent to its own commands and files. `agent_identity.py` tells which agent a call comes
+  from, for sub-agents and agent-team teammates alike, and blocks an agent it cannot identify.
+- Agent teams are enabled in `.claude/settings.json`, with teammates pinned to
+  `"teammateMode": "in-process"`, the only mode the guards are verified in. After a Claude Code
+  upgrade, check that a `security` teammate's `touch x` is still blocked.
 
 ## Run with Docker
 
@@ -125,6 +132,7 @@ uv run mypy .
 | Tailwind theme from DESIGN.md | ✅ Done |
 | Claude Code setup (reviewer agent, `/new-feature` skill) | ✅ Done |
 | Agent team: tester, security and design agents | ✅ Done |
+| `/new-feature` agent pipeline (design, tester, security, reviewer) | ✅ Done |
 | Hardware design: home chip scene, neon, score gauge | ✅ Done |
 | Logo and favicon | ✅ Done |
 | ScreenScraper client (cover art) | ⬜ Planned |
@@ -136,8 +144,10 @@ uv run mypy .
 - Project renamed to Undervolt Review.
 - Added the modular monolith skeleton (`games`, `reviews`, `stats`, `catalog`), Docker Compose setup and CI-ready quality tooling.
 - Added the `reviewer` agent and the `/new-feature` skill.
-- Added the `tester`, `security` and `design` agents, their guard hooks, and enabled agent teams.
-- `/new-feature` now runs the `design` (if needed), `tester`, `security` (must answer `PASS`) and `reviewer` agents before the PR.
 - Moved the design to a hardware architecture look (circuit traces, single cyan neon, monospace labels).
 - Built the home page chip scene: neon ignition, trace pulses, header pulse, featured review ("Sur le banc d'essai") and score gauges.
 - Added the logo (header, favicon, engraved on the chip lid) and moved the stats onto the chip.
+- Added the `tester`, `security` and `design` agents, their guard hooks, and enabled agent teams.
+- `/new-feature` now runs the `design` (if needed), `tester`, `security` (must answer `PASS`) and `reviewer` agents before the PR.
+- The guard hooks now recognize agent-team teammates (`agent_identity.py`) and fail closed on an unknown agent; teammates are pinned to in-process mode.
+- The Bash guard accepts `git -C <project dir>`, and refuses backslashes and carriage returns.
