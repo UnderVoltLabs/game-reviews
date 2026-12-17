@@ -25,15 +25,21 @@
   --font-mono: "Share Tech Mono", ui-monospace, monospace;
 
   /* Neon glow in three layers: near, mid, far (blue) */
-  --glow-near: 0 0 6px rgb(77 243 255 / 0.9);
-  --glow-mid: 0 0 18px rgb(77 243 255 / 0.6);
-  --glow-far: 0 0 44px rgb(30 144 255 / 0.5);
+  --glow-near: 0 0 4px rgb(77 243 255 / 1);
+  --glow-mid: 0 0 16px rgb(77 243 255 / 0.75);
+  --glow-far: 0 0 48px rgb(30 144 255 / 0.65);
+  /* Wide diffuse halo: the title and the chip only */
+  --glow-aura: 0 0 120px rgb(77 243 255 / 0.3);
 
   /* No rounded corners, except the score disc */
   --radius-*: initial;
   --radius-disc: 9999px;
 
-  --animate-hum: hum 6s linear infinite;
+  /* Neon: one ignition on load, then the hum; WCAG 2.3.1: never more than 3 flashes a second */
+  --animate-ignition: neon-ignition 1.2s linear both;
+  --animate-hum: hum 6s linear 1.2s infinite;
+  --animate-breathe: breathe 2.4s ease-in-out 1.2s infinite both;
+  --animate-header-pulse: header-pulse 600ms cubic-bezier(0.7, 0, 0.3, 1) forwards;
 }
 
 @layer base {
@@ -47,6 +53,8 @@
 
   body {
     min-height: 100vh;
+    /* The home scene is full-bleed (100vw): never let it cause horizontal scrolling */
+    overflow-x: clip;
     /* Circuit board traces: straight runs, 45° bends, square pads */
     background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><g fill='none' stroke='%23071C27' stroke-width='1.5'><path d='M16 40H80L104 64H184'/><path d='M216 24V96L192 120H140'/><path d='M40 112V168L64 192H128'/><path d='M160 168H196L220 192V224'/><path d='M16 224H80'/></g><g fill='%23071C27'><rect x='13' y='37' width='6' height='6'/><rect x='181' y='61' width='6' height='6'/><rect x='213' y='21' width='6' height='6'/><rect x='137' y='117' width='6' height='6'/><rect x='37' y='109' width='6' height='6'/><rect x='125' y='189' width='6' height='6'/><rect x='157' y='165' width='6' height='6'/><rect x='217' y='221' width='6' height='6'/><rect x='13' y='221' width='6' height='6'/><rect x='77' y='221' width='6' height='6'/></g></svg>");
     background-size: 240px 240px;
@@ -73,12 +81,65 @@
     letter-spacing: 0.06em;
     line-height: 1.1;
     color: var(--color-text);
-    text-shadow: var(--glow-near), var(--glow-mid), var(--glow-far);
+    text-shadow: var(--glow-near), var(--glow-mid), var(--glow-far), var(--glow-aura);
     animation: var(--animate-hum);
   }
 
-  .display-title {
-    font-size: clamp(2.25rem, 7vw + 0.5rem, 6rem);
+  /* Once the chip has ignited, the title's diffuse halo breathes: a copy of the text (hidden
+     from assistive tech, needs data-text) carries an extra far halo and only its opacity moves,
+     so the browser does not repaint the text shadows every frame */
+  .chip-title {
+    position: relative;
+    /* The diffuse layers (far, aura) live on the copy only, so they are not doubled */
+    text-shadow: var(--glow-near), var(--glow-mid);
+  }
+  .chip-title::after {
+    content: attr(data-text) / "";
+    position: absolute;
+    inset: 0;
+    z-index: -1; /* behind the glyphs: the white core is never tinted */
+    color: transparent;
+    text-shadow: var(--glow-far), var(--glow-aura);
+    pointer-events: none;
+    will-change: opacity;
+    animation: var(--animate-breathe);
+  }
+
+  /* Header: its bottom border is a trace. When the pointer or the keyboard focus enters, a
+     current pulse runs along it, then the trace lights up until the pointer or focus leaves */
+  .site-header {
+    position: relative;
+  }
+  .header-trace,
+  .header-pulse {
+    position: absolute;
+    bottom: -1px;
+    pointer-events: none;
+  }
+  .header-trace {
+    left: 0;
+    right: 0;
+    height: 1px;
+    background-color: var(--color-cyan);
+    box-shadow: var(--glow-near), var(--glow-mid), var(--glow-far);
+    opacity: 0;
+    transition: opacity 200ms linear;
+  }
+  .header-pulse {
+    left: -80px;
+    width: 80px;
+    height: 2px;
+    background-color: var(--color-cyan);
+    filter: drop-shadow(var(--glow-near)) drop-shadow(var(--glow-mid)) drop-shadow(var(--glow-far));
+  }
+  .site-header:hover .header-trace,
+  .site-header:focus-within .header-trace {
+    opacity: 1;
+    transition-delay: 450ms; /* lights up once the pulse has gone through */
+  }
+  .site-header:hover .header-pulse,
+  .site-header:focus-within .header-pulse {
+    animation: var(--animate-header-pulse);
   }
 
   /* Text tabs: the active one is underlined and glowing */
@@ -148,6 +209,19 @@
     background-color: var(--color-cyan);
   }
 
+  /* Glow frame: wraps a clipped element (.panel, .btn-primary) so its halo follows the cut
+     corners; clip-path would cut a glow set on the element itself */
+  .glow-frame {
+    transition: filter 150ms linear;
+  }
+  .glow-frame:hover,
+  .glow-frame:focus-within {
+    filter: drop-shadow(var(--glow-near)) drop-shadow(var(--glow-mid));
+  }
+  span.glow-frame {
+    display: inline-block;
+  }
+
   /* Primary button: solid cyan, 12px cut corners */
   .btn-primary {
     --cut: 12px;
@@ -174,9 +248,14 @@
     background-color: var(--color-text);
   }
 
-  /* Score disc: cyan ring filled by --score (out of 10), number in the center */
+  /* Score gauge: 10 segments filled by --score (out of 10), white number in the center.
+     The score is the charge: it sets how bright the filled segments are and how strong the
+     halo is. The halo sits on .score-ring (the mask on its ::before would cut it), behind the
+     number, which never glows. Markup: <div class="score-disc"><span class="score-ring"></span>N</div> */
   .score-disc {
+    --charge: calc(var(--score, 0) / 10);
     position: relative;
+    isolation: isolate;
     display: grid;
     place-items: center;
     flex: none;
@@ -186,40 +265,401 @@
     font-size: 1.125rem;
     color: var(--color-text);
   }
-  .score-disc::before {
+  .score-ring {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    filter: drop-shadow(
+        0 0 4px color-mix(in srgb, var(--color-cyan) calc(var(--charge) * 100%), transparent)
+      )
+      drop-shadow(
+        0 0 calc(16px * var(--charge))
+          color-mix(in srgb, var(--color-cyan) calc(var(--charge) * 75%), transparent)
+      )
+      drop-shadow(
+        0 0 calc(48px * var(--charge))
+          color-mix(in srgb, var(--color-blue) calc(var(--charge) * 65%), transparent)
+      );
+  }
+  .score-ring::before {
     content: "";
     position: absolute;
     inset: 0;
     border-radius: var(--radius-disc);
+    /* Low scores are undervolted: the fill drifts from cyan toward line-idle */
     background: conic-gradient(
-      var(--color-cyan) calc(var(--score, 0) * 10%),
+      color-mix(
+          in oklab,
+          var(--color-cyan) calc(35% + var(--score, 0) * 6.5%),
+          var(--color-line-idle)
+        )
+        calc(var(--score, 0) * 10%),
       var(--color-line-dim) 0
     );
-    mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
-    filter: drop-shadow(var(--glow-near)) drop-shadow(var(--glow-mid)) drop-shadow(var(--glow-far));
+    /* Ring, cut into 10 segments (one per point) with a 3.6deg gap */
+    mask:
+      radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)),
+      repeating-conic-gradient(#000 0 32.4deg, transparent 32.4deg 36deg);
+    mask-composite: intersect;
+  }
+
+  .score-disc-lg {
+    width: 6rem;
+    height: 6rem;
+    font-size: 1.75rem;
+  }
+
+  .featured-title {
+    font-size: clamp(1.25rem, 1.5vw + 0.8rem, 1.75rem);
+    line-height: 1.3;
   }
 
   .image-slot {
     background-color: var(--color-slot);
   }
+
+  /* Undervolted covers: dimmed at rest, full power on hover or focus of their panel.
+     Pointer devices only: on touch screens the covers stay fully lit. */
+  @media (hover: hover) {
+    .glow-frame .image-slot img {
+      filter: brightness(0.62) saturate(0.55);
+      transition: filter 300ms linear;
+    }
+    .glow-frame:hover .image-slot img,
+    .glow-frame:focus-within .image-slot img {
+      filter: none;
+    }
+  }
+
+  /* Section heading plugged into a bus: a trace from the page's left edge ends on a cyan pad
+     just before the title (clipped at the viewport edge by body's overflow-x: clip) */
+  .bus-heading {
+    position: relative;
+    padding-left: 1.25rem;
+  }
+  .bus-heading::before {
+    content: "";
+    position: absolute;
+    right: 100%;
+    top: calc(0.69em - 0.5px); /* centered on the first line; lh version below */
+    width: 100vw;
+    height: 1px;
+    background-color: var(--color-line-idle);
+  }
+  .bus-heading::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: calc(0.69em - 4px);
+    width: 8px;
+    height: 8px;
+    background-color: var(--color-cyan);
+    box-shadow: var(--glow-near), var(--glow-mid);
+  }
+  @supports (top: 1lh) {
+    .bus-heading::before {
+      top: calc(0.5lh - 0.5px);
+    }
+    .bus-heading::after {
+      top: calc(0.5lh - 4px);
+    }
+  }
+
+  /* Home scene: a processor seen from above, traces running from its side pins to the page
+     edges (wide screens only). Pin centers sit at 48 + 24k px from the top of the chip body,
+     matching the trace ends in templates/reviews/_scene.html. */
+  .scene {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .scene-side {
+    display: none;
+  }
+  .scene-traces {
+    fill: none;
+    stroke: var(--color-line-idle);
+    stroke-width: 1.5;
+  }
+  .scene-pads {
+    fill: var(--color-line-idle);
+  }
+
+  /* Current pulse: a short cyan dash running along its trace into the chip */
+  .trace-pulse {
+    fill: none;
+    stroke: var(--color-cyan);
+    stroke-width: 3;
+    stroke-dasharray: 60 1000;
+    /* Reduced motion: the pulse stays parked near the chip, visible from 1024px up */
+    stroke-dashoffset: -900;
+    filter: drop-shadow(var(--glow-near)) drop-shadow(var(--glow-mid)) drop-shadow(var(--glow-far));
+    /* Starts once the chip has ignited; invisible (first keyframe) while waiting */
+    animation: trace-pulse 3.8s cubic-bezier(0.7, 0, 0.3, 1) 1.2s infinite backwards;
+  }
+  .trace-pulse-late {
+    animation-delay: 3.1s;
+  }
+
+  /* The chip is powered: its outline (and pins) radiate permanently */
+  .chip {
+    --pad: 0px;
+    position: relative;
+    width: 100%;
+    padding: 10px var(--pad);
+    filter: drop-shadow(var(--glow-mid)) drop-shadow(var(--glow-far));
+    animation: var(--animate-ignition);
+  }
+  .chip-pins {
+    position: absolute;
+    pointer-events: none;
+  }
+  .chip-pins-top,
+  .chip-pins-bottom {
+    left: calc(var(--pad) + 36px);
+    right: calc(var(--pad) + 36px);
+    height: 10px;
+    background: repeating-linear-gradient(
+      to right,
+      transparent 0 10px,
+      var(--color-cyan) 10px 14px,
+      transparent 14px 24px
+    );
+  }
+  .chip-pins-top {
+    top: 0;
+  }
+  .chip-pins-bottom {
+    bottom: 0;
+  }
+  .chip-pins-left,
+  .chip-pins-right {
+    display: none;
+    top: 46px;
+    bottom: 46px;
+    width: 10px;
+    background: repeating-linear-gradient(
+      to bottom,
+      transparent 0 10px,
+      var(--color-cyan) 10px 14px,
+      transparent 14px 24px
+    );
+  }
+  .chip-pins-left {
+    left: 0;
+  }
+  .chip-pins-right {
+    right: 0;
+  }
+
+  /* Chip body: 1px cyan outline (powered), one cut corner = the pin 1 marker */
+  .chip-body {
+    --cut: 32px;
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 1.25rem;
+    min-height: 16rem;
+    padding: 2rem 2.25rem; /* the marks sit inside the heat spreader edge (inset 20px) */
+    background-color: var(--color-cyan);
+    clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--cut));
+  }
+  .chip-body::before {
+    --inner: calc(var(--cut) - 0.4px);
+    content: "";
+    position: absolute;
+    inset: 1px;
+    z-index: -1;
+    background-color: var(--color-panel);
+    clip-path: polygon(var(--inner) 0, 100% 0, 100% 100%, 0 100%, 0 var(--inner));
+  }
+  /* Heat spreader edge, set inside the lid */
+  .chip-body::after {
+    content: "";
+    position: absolute;
+    inset: 20px;
+    z-index: -1;
+    border: 1px solid var(--color-line-dim);
+  }
+
+  .chip-title {
+    font-size: clamp(1.5rem, 4.2vw + 0.6rem, 3.25rem);
+    text-wrap: balance;
+  }
+
+  /* Lid: engraved logo, then the title and tagline; stacked and centered on mobile */
+  .chip-core {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.25rem;
+    text-align: center;
+  }
+  .chip-logo {
+    flex: none;
+    width: 64px;
+    height: 64px;
+  }
+  /* Silkscreen marks: short labels in the corners of the lid */
+  .chip-marks {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 1.5rem;
+    min-height: 1lh; /* keeps the row height while the stats load or when there are none */
+  }
+  .chip-marks-top {
+    justify-content: flex-end;
+  }
+  /* The average stays on the right even when a narrow lid wraps it under the count */
+  .chip-marks > :last-child {
+    margin-left: auto;
+  }
+
+  @media (width >= 64rem) {
+    .scene {
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      /* Top, not center: if the lid grows (zoom, long stats), traces stay on their pins */
+      align-items: start;
+      width: 100vw;
+      margin-inline: calc(50% - 50vw);
+    }
+    .scene-side {
+      display: flex;
+      justify-self: stretch;
+      height: 312px;
+      margin-top: 10px; /* the chip's vertical padding, so 0 lines up with the body top */
+      overflow: hidden;
+    }
+    .scene-side svg {
+      flex: none;
+    }
+    .scene-side-left {
+      justify-content: flex-end;
+    }
+    .chip {
+      --pad: 10px;
+      width: 700px;
+    }
+    .chip-pins-left,
+    .chip-pins-right {
+      display: block;
+    }
+    /* min-height, not height: zoomed text grows the chip instead of being clipped */
+    /* Tighter rows so the lid stays within the 312px trace field */
+    .chip-body {
+      min-height: 312px;
+      padding: 1.5rem 3rem;
+      gap: 0.75rem;
+    }
+    .chip-core {
+      flex-direction: row;
+      gap: 2rem;
+      text-align: left;
+    }
+    .chip-logo {
+      width: 96px;
+      height: 96px;
+    }
+  }
 }
 
+/* Breathe: slow drift of the chip title's diffuse halo, 4 reversals in 2.4s */
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  22% {
+    opacity: 0.78;
+  }
+  41% {
+    opacity: 0.95;
+  }
+  63% {
+    opacity: 0.75;
+  }
+  81% {
+    opacity: 0.92;
+  }
+}
+
+/* Header pulse: from just off the left edge to past the right edge */
+@keyframes header-pulse {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(100vw + 80px));
+  }
+}
+
+/* Neon tube ignition: faint glass, two half-power stutters, then full light.
+   Transitions at 0.16s, 0.25s, 0.59s, 0.68s, 1.07s: under 3 flashes in any second. */
+@keyframes neon-ignition {
+  0%,
+  12% {
+    opacity: 0.08;
+  }
+  13%,
+  20% {
+    opacity: 1;
+  }
+  21%,
+  48% {
+    opacity: 0.4;
+  }
+  49%,
+  56% {
+    opacity: 1;
+  }
+  57%,
+  88% {
+    opacity: 0.4;
+  }
+  89%,
+  100% {
+    opacity: 1;
+  }
+}
+
+/* Hum: slight drift, and a quick double stutter every 6s (2 flashes in 0.18s) */
 @keyframes hum {
   0%,
   100% {
     opacity: 1;
   }
+  30% {
+    opacity: 0.94;
+  }
   46% {
     opacity: 1;
   }
+  47% {
+    opacity: 0.78;
+  }
   48% {
-    opacity: 0.92;
+    opacity: 1;
+  }
+  49% {
+    opacity: 0.78;
   }
   50% {
     opacity: 1;
   }
   73% {
     opacity: 0.96;
+  }
+}
+
+@keyframes trace-pulse {
+  from {
+    stroke-dashoffset: 60;
+  }
+  to {
+    stroke-dashoffset: -1000;
   }
 }
 

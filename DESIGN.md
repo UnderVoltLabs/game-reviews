@@ -1,7 +1,7 @@
 ---
 version: alpha
 name: Undervolt Review
-description: Site perso de reviews de jeux vidéo. Esthétique « architecture hardware » - le site vu comme une carte mère (pistes de circuit, puces, CPU, GPU) tracée en lignes de lumière néon à la Tron (sans en reprendre la marque), avec une légère touche rétro de terminal. Noir profond, un seul néon cyan très lumineux, coins coupés. Mascotte - le chat du propriétaire en pixel art.
+description: Site perso de reviews de jeux vidéo. Esthétique « architecture hardware » - le site vu comme une carte mère (pistes de circuit, puces, CPU, GPU) tracée en lignes de lumière néon à la Tron (sans en reprendre la marque), avec une légère touche rétro de terminal. Noir profond, un seul néon cyan très lumineux, coins coupés.
 colors:
   bg: "#000308"            # noir profond
   panel: "#02070D"         # intérieur des panneaux
@@ -12,7 +12,7 @@ colors:
   text: "#EFFFFF"          # blanc lumineux
   text-soft: "#A9D8E6"     # texte secondaire
   muted: "#5E8CA6"         # métadonnées
-  cyan: "#4DF3FF"          # le seul néon : contours actifs, grille, liens, bouton, notes
+  cyan: "#4DF3FF"          # le seul néon : contours actifs, impulsions, liens, bouton, notes
   blue: "#1E90FF"          # halo lointain autour du cyan
   ice: "#8FB7FF"           # points faibles
 typography:
@@ -53,18 +53,29 @@ spacing:
   lg: 32px
   xl: 80px
 glow:
-  near: "0 0 6px cyan 90%"
-  mid: "0 0 18px cyan 60%"
-  far: "0 0 44px blue 50%"
+  near: "0 0 4px cyan 100%"
+  mid: "0 0 16px cyan 75%"
+  far: "0 0 48px blue 65%"
+  aura: "0 0 120px cyan 30%"   # grand halo diffus : titre et puce uniquement
 motion:
-  hum:
+  ignition:                 # allumage façon tube néon, une seule fois au chargement
+    duration: 1.2s
+    easing: steps
+  breathe:                  # respiration lente du halo diffus du titre de la puce
+    duration: 2.4s
+    delay: 1.2s
+    easing: ease-in-out
+    range: "opacité du halo 75 à 100 %, moins de 2 inversions par seconde"
+  header-pulse:             # impulsion le long de la bordure de l'en-tête
+    duration: 600ms
+    easing: cubic-bezier(0.7, 0, 0.3, 1)
+  hum:                      # bourdonnement, après l'allumage
     duration: 6s
+    delay: 1.2s
     easing: linear
-  grid-run:
-    duration: 1.4s
-    easing: linear
-  light-trail:
+  pulse:                    # impulsions de courant, après l'allumage
     duration: 3.8s
+    delay: 1.2s
     easing: cubic-bezier(0.7, 0, 0.3, 1)
 components:
   panel:
@@ -74,7 +85,9 @@ components:
     corner-cut: 18px
   score-disc:
     track: "{colors.line-dim}"
-    fill: "{colors.cyan}"
+    fill: "{colors.cyan}"         # mêlé à line-idle pour les notes basses
+    segments: 10                  # une graduation par point, écart de 3,6°
+    charge: "note / 10"           # règle l'éclat des segments et la force du halo
     rounded: "{rounded.disc}"
   button-primary:
     background: "{colors.cyan}"
@@ -87,13 +100,27 @@ Le site est une carte mère vue de dessus, dans le noir. Les panneaux sont des c
 
 ## Où va chaque chose
 - **Fond de page** : pistes de circuit imprimé très discrètes (couleur `trace`) : segments droits et coudes à 45°, pastilles carrées aux extrémités. Elles ne s'animent pas et ne passent jamais devant le texte.
-- **Accueil** : titre « Undervolt Review » en Michroma, blanc avec halo cyan puis bleu, qui bourdonne légèrement. Dessous, l'horizon blanc lumineux et une grille cyan en perspective qui défile vers l'avant. Deux traînées de lumière traversent la grille. Le chat pixel art, en contour cyan, est assis sur l'horizon.
+- **Accueil : la puce** : un processeur vu de dessus, au centre. C'est un grand panneau dont le coin coupé en haut à gauche est le repère de la broche 1. Des broches (courts traits cyan) bordent ses quatre côtés. Le titre « Undervolt Review » est gravé sur son capot, en Michroma, blanc avec halo cyan puis bleu. Au chargement, la puce s'allume comme un vrai tube néon (`ignition`) : verre presque éteint, deux ratés à demi-intensité, puis pleine lumière. Ensuite le titre bourdonne (`hum`) : de légères variations, et toutes les 6 s un bref double raté. Des pistes `line-idle` partent des broches vers les bords de la page, avec des coudes à 45°. Deux impulsions de courant (`pulse`) courent le long de deux pistes jusqu'à la puce, une fois celle-ci allumée ; elles partent d'une pastille au bord de leur piste. Sur mobile, la puce prend toute la largeur, garde ses broches en haut et en bas, et les pistes latérales disparaissent. Le capot est sérigraphié comme un vrai processeur : le logo gravé à gauche du titre, titre et accroche alignés à gauche à côté de lui (sur mobile, tout est centré, le logo au-dessus) ; une référence `UVR-10` en `label` dans le coin haut droit, et les statistiques en `label` sur la ligne du bas, à l'intérieur du dissipateur.
+- **Statistiques** : deux marquages sérigraphiés en bas du capot de la puce, le nombre de reviews à gauche, la note moyenne à droite. Pas de gros chiffres.
+- **Titres de section** : branchés sur un bus. Une piste `line-idle` part du bord gauche de la page et finit sur une pastille carrée cyan allumée (halo `glow` proche et moyen), juste avant le titre : le point de connexion.
 - **Fiches de jeu** : panneaux à coins coupés (45°), contour fin `line-idle` qui devient cyan lumineux au survol ou au focus. Jaquette ScreenScraper en grand.
-- **Note** : un **disque lumineux** (anneau cyan rempli selon la note sur 10) avec le chiffre au centre.
-- **Review à la une** : grand panneau à coins coupés, bouton cyan plein aux coins coupés.
+- **Jaquettes sous-voltées** : sur les appareils qui ont un survol, les jaquettes sont un peu éteintes au repos (luminosité 62 %, saturation 55 %) et s'allument en pleine couleur au survol ou au focus de leur panneau. Sur écran tactile, elles restent toujours allumées.
+- **Note = tension** : une **jauge** ronde de 10 segments, un par point, remplis selon la note, avec le chiffre blanc au centre. La note règle aussi la tension : plus elle est haute, plus les segments sont cyan vif et plus le halo `glow` est fort ; une note basse est « sous-voltée », terne et presque sans halo. Le chiffre reste toujours blanc et lisible, sans halo : seul l'anneau rayonne. La lumière ajoute l'information, elle ne la porte pas seule.
+- **Sur le banc d'essai** (review à la une) : la review la plus récente, dans un grand panneau à coins coupés : jaquette à gauche, texte à droite (une colonne sur mobile). Bouton cyan plein aux coins coupés quand la page de review existera.
 - **Filtres** : onglets texte, l'actif souligné et lumineux.
-- **Étiquettes** : plateforme, date, libellés de statistiques, pied de page : en `label` (monospace, majuscules, couleur `muted`).
-- **Néon** : le cyan brille fort (halo `glow` en trois couches : proche, moyen, lointain bleu) sur le titre, l'onglet actif, le disque de note et le contour de focus.
+- **Logo** : une puce vue de dessus, broches sur les quatre côtés, coin de la broche 1 coupé, avec un « V » tracé en pistes à l'intérieur. Il est cyan sur fond transparent et porte déjà son propre halo : on ne lui ajoute pas de `glow`. L'original est dans `frontend/brand/logo-source.jpg`. Les versions servies sont dans `static/img/`, détourées : l'opacité vient de la luminosité, pour que le halo se pose sur les pistes du fond sans carré noir. Dans l'en-tête, il est à gauche du nom du site, 40 px de haut ; sur le capot de la puce, 64 px sur mobile et 96 px sur grand écran. Toujours décoratif (`alt=""` : le nom du site, juste à côté, porte le sens). Il sert aussi de favicon.
+- **En-tête** : sa bordure basse est une piste. Quand la souris ou le focus clavier entre dans l'en-tête, une impulsion de courant la parcourt de gauche à droite (`header-pulse`, la même que sur les pistes de la scène), puis la piste s'allume en cyan avec son halo `glow` tant qu'on reste dans l'en-tête. Pas de cœur blanc, pas de déploiement, pas de vibration.
+- **Étiquettes** : plateforme, date, pied de page : en `label` (monospace, majuscules, couleur `muted`), chacune séparée, sans point médian.
+- **Néon** : tout ce qui est sous tension brille, fort. Halo `glow` en trois couches (proche, moyen, lointain bleu) sur le titre, l'onglet actif, le disque de note, les impulsions et le contour de focus. La puce est alimentée : son contour cyan rayonne en permanence, et le titre gravé dessus porte en plus l'`aura`. Les panneaux et le bouton s'allument au survol ou au focus : contour cyan et halo qui suit les coins coupés. Les pistes restent éteintes (`line-idle`) : seul le courant brille. Après l'allumage, le halo diffus du titre de la puce respire lentement (`breathe`) ; le cœur blanc du texte ne bouge jamais.
+
+## Voix
+Humour hardware léger : quelques clins d'œil (banc d'essai, mise sous tension, compteur, volts), mais chaque texte reste clair pour quelqu'un qui ne connaît rien au hardware. Un clin d'œil par bloc au plus, et jamais le même deux fois sur un même écran.
+- Accroche : « Des jeux testés à pleine charge, notés sur 10. »
+- Sections : « Sur le banc d'essai » (la plus récente), « Déjà testés » (les suivantes).
+- Statistiques (marquages de la puce, factuels, sans clin d'œil : l'accroche porte déjà celui de la puce) : « 12 reviews » et « Note moyenne 7,4 sur 10 » ; sans review, rien (le bloc vide le dit déjà).
+- Chargement : « Mise sous tension… », le seul moment où la puce porte deux clins d'œil. Vide : « Aucun jeu sur le banc pour l'instant. »
+- Pied de page : « Moins de volts, plus d'avis. »
+- Les actions gardent des verbes simples qui disent ce qui se passe (« Écrire une review ») ; les erreurs expliquent le problème et la solution, sans blague.
 
 ## Typo
 Michroma (large, technique) pour le titre, les titres de section et les noms de jeux. Barlow pour le texte. Share Tech Mono pour les étiquettes et métadonnées courtes, toujours en majuscules. Jamais Michroma ni Share Tech Mono pour un paragraphe.
@@ -102,7 +129,10 @@ Michroma (large, technique) pour le titre, les titres de section et les noms de 
 - Texte courant blanc ou `text-soft`, jamais en cyan sur plus d'une ligne. Contraste WCAG AA partout.
 - Titre fluide (`clamp`), panneaux en une colonne sur mobile.
 - Les pistes de circuit restent assez sombres pour ne pas gêner la lecture du texte posé dessus.
-- `prefers-reduced-motion` : grille fixe, pas de traînées, pas de bourdonnement.
+- Scintillement néon : jamais plus de 3 éclats par seconde (WCAG 2.3.1), et les ratés ne descendent pas sous 40 % d'intensité après l'allumage initial.
+- La puce garde une hauteur minimale, pas fixe : le texte agrandi par l'utilisateur ne doit jamais être coupé.
+- La respiration (`breathe`) reste lente (moins de 2 inversions par seconde) et ne touche que le halo diffus, jamais le texte ni une grande surface. Aucune vibration rapide, nulle part.
+- `prefers-reduced-motion` : puce allumée d'emblée, impulsions arrêtées près de la puce (visibles), pas de bourdonnement ni de respiration ; la piste de l'en-tête s'allume sans impulsion.
 
 ## Interdits
 - Pas de couleurs chaudes (orange, rose, rouge), pas de retrowave (soleil, montagnes, chrome).

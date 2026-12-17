@@ -60,6 +60,20 @@ def latest_review_cards(*, limit: int = 10) -> list[ReviewCard]:
     ]
 
 
+@dataclass(frozen=True, slots=True)
+class HomeReviews:
+    """Reviews shown on the home page: the featured one, then the grid."""
+
+    featured: ReviewCard | None
+    grid: list[ReviewCard]
+
+
+def home_reviews(*, grid_size: int) -> HomeReviews:
+    """Return the most recent review as featured and the next `grid_size` ones as the grid."""
+    cards = latest_review_cards(limit=grid_size + 1)
+    return HomeReviews(featured=cards[0] if cards else None, grid=cards[1:])
+
+
 def average_score() -> float | None:
     """Return the average score, or None when there are no reviews."""
     value = Review.objects.aggregate(avg=Avg("score"))["avg"]
