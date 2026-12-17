@@ -1,0 +1,12 @@
+.git
+.venv
+.env
+.django_tailwind_cli
+.pytest_cache
+.ruff_cache
+.mypy_cache
+**/__pycache__
+media
+staticfiles
+static/css/tailwind.css
+*:Zone.Identifier

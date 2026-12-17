@@ -3,3 +3,15 @@
 __pycache__/
 media/
 staticfiles/
+
+# Outils
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Tailwind : binaire téléchargé et CSS généré
+.django_tailwind_cli/
+static/css/tailwind.css
+
+# Métadonnées Windows/WSL
+*:Zone.Identifier

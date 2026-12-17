@@ -1,0 +1,10 @@
+<dl class="flex gap-8 text-left">
+  <div>
+    <dt class="text-sm text-muted">Reviews</dt>
+    <dd class="font-display text-xl">{{ stats.review_count }}</dd>
+  </div>
+  <div>
+    <dt class="text-sm text-muted">Note moyenne</dt>
+    <dd class="font-display text-xl">{% if stats.average_score is not None %}{{ stats.average_score|floatformat:1 }}/10{% else %}-{% endif %}</dd>
+  </div>
+</dl>

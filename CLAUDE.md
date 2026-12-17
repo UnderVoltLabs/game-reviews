@@ -1,0 +1,77 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Undervolt Review: a personal video game review site. Django 6, PostgreSQL, HTMX + Tailwind CSS v4, managed with uv. The user interface is in French; code, comments and commit messages are in English (see Rules).
+
+## Rules
+
+- Never commit or push to `main`: always work on a branch and open a PR.
+- No `Co-Authored-By` line and no claude.ai link in commits or PRs.
+- No secrets in code: everything goes through `.env` (and the variable is added to `.env.example` with a dummy value).
+- Read `DESIGN.md` before any UI change. On any design feedback, update `DESIGN.md` first, then the code, in the same PR.
+- A module never reads another module's models: it goes through that module's services (details under Architecture).
+- Every function has a one-line docstring in English.
+- Code, comments and commit messages in English.
+
+## Commands
+
+Tests and `migrate` need PostgreSQL: start it first with `docker compose up -d db` (exposed on `127.0.0.1:5432`).
+
+```bash
+uv sync                                         # dependencies (dev included)
+uv run pytest                                   # all tests
+uv run pytest tests/test_reviews.py::test_create_review   # a single test
+uv run ruff check . && uv run ruff format .     # lint + format
+uv run mypy .                                   # type checking (strict on defs)
+```
+
+`pytest` and `mypy` use `config/settings_test.py`, which provides default `SECRET_KEY` and `DATABASE_URL` values: no `.env` needed. `manage.py` commands go through `config/settings.py`, which requires those variables:
+
+```bash
+set -a && source .env && set +a                 # or prefix with DJANGO_SETTINGS_MODULE=config.settings_test
+uv run manage.py makemigrations
+uv run manage.py migrate
+uv run manage.py tailwind runserver             # runserver + live Tailwind rebuild
+```
+
+Full stack: `cp .env.example .env && docker compose up --build`. The `web` service applies migrations on startup, then runs gunicorn; the Dockerfile runs `tailwind build` and `collectstatic` at build time with dummy environment variables.
+
+## Architecture: modular monolith
+
+Business code lives in `modules/<app>/` (Django apps `games`, `reviews`, `catalog`, `stats`; app label = short name).
+
+- **Logic goes in `services.py`**, which is the module's public API. Views stay thin: call a service, then `render`.
+- **A module never imports another module's `models`**, nor reads their instances through a relation. It calls the other module's `services`, which return frozen dataclasses when data crosses the boundary (`games.services.GameSummary`, `reviews.services.ReviewCard`, `stats.services.StatsSummary`).
+- Cross-module foreign keys are declared by string (`ForeignKey("games.Game", ...)`) and handled through `<fk>_id`. Example: `reviews.services.create_review` checks the game with `games.services.get_game(game_id)`, then creates the review with `game_id=`.
+- Services take keyword-only arguments and validate with `full_clean()` before `save()`. A review's score (0–10) is also enforced by a database `CheckConstraint`.
+
+Module roles:
+- `games`: `Game` model (title, platform, cover `ImageField` stored in `media/games/`).
+- `reviews`: `Review` model, plus the home page (`/`, `reviews:home`, template `templates/reviews/index.html`).
+- `stats`: no model; `/stats/` returns the `templates/stats/_summary.html` fragment, loaded by HTMX (`hx-trigger="load"`) from the home page.
+- `catalog`: reserved for the upcoming ScreenScraper client (fetching cover art), empty for now.
+
+Templates live in the root `templates/` directory (not inside apps), all extending `templates/base.html`.
+
+## Settings
+
+- Everything is read from the environment (`env_str`, `env_bool`, `env_list` in `config/settings.py`); `SECRET_KEY` and `DATABASE_URL` (dj-database-url format) are required.
+- `django_stubs_ext.monkeypatch()` is called at the top of settings: it is what allows `admin.ModelAdmin[Game]` or `QuerySet[Review]` at runtime.
+- Typing is enforced: mypy with `disallow_untyped_defs` (tests included), ruff with the `ANN` rules (except in `tests/`). Migrations are excluded from ruff and mypy.
+
+## Front-end
+
+- **Tailwind v4 via django-tailwind-cli** (standalone binary downloaded into `.django_tailwind_cli/`, no Node). Source: `frontend/tailwind.css`; generated output, ignored by git: `static/css/tailwind.css`. The source must stay outside `STATICFILES_DIRS` (`static/`), otherwise the package warns.
+- The `DESIGN.md` tokens live in the `@theme` block of `frontend/tailwind.css` (colors `bg`, `panel`, `cyan`, `text-soft`…, fonts `font-display` = Michroma, `font-body` = Barlow). All border radii are disabled (`--radius-*: initial`) except `--radius-disc`.
+- Custom components in `@layer components`: `.panel` (corners cut with `clip-path`; the background acts as the border and `::before` fills it), `.btn-primary`, `.score-disc` (score passed as `style="--score: N"`), `.tab` (active via `aria-current="page"`), `.glow-title`, `.display-title`.
+- htmx is served locally by django-htmx (`{% htmx_script %}`), not from a CDN. The CSRF token is sent through `hx-headers` on `<body>`. `request.htmx` is available in views (django-htmx middleware).
+
+## Design guidelines (DESIGN.md)
+
+Every UI change must follow `DESIGN.md`. The points that break most easily:
+- cold colors only; cyan is reserved for lines, outlines, scores, links and actions, never for paragraphs;
+- no rounded corners (except the score disc), no grey shadows, no glassmorphism;
+- Michroma only for headings and game titles, never for a paragraph; no Orbitron, no Inter, no emojis as icons;
+- no arcade clichés, no retrowave, and nothing borrowed from an existing film or game;
+- fluid headings (`clamp`), single column on mobile, WCAG AA contrast, and no animation under `prefers-reduced-motion`.
