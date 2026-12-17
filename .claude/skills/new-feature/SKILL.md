@@ -8,7 +8,7 @@ disable-model-invocation: true
 Build this feature for Undervolt Review: **$ARGUMENTS**
 
 Follow the steps below, always in this order. Do not reorder them, and do not skip a step
-(only step 5 says when it does not apply).
+(only step 4 says when it does not apply).
 If `$ARGUMENTS` is empty, ask for the idea and stop.
 
 ## 1. Fresh branch from main
@@ -26,7 +26,7 @@ Read `CLAUDE.md`, and `DESIGN.md` if the feature touches templates or CSS. Then 
 - the services to add or change (name, keyword-only arguments, return type), and any frozen
   dataclass returned across a module boundary;
 - model changes and their migration, views, URLs, templates;
-- whether the design step (5) runs, and what it will dress;
+- whether the design step (4) runs, and what it will dress;
 - the tests the `tester` agent must cover.
 
 **Stop and wait for approval.** Do not write code until the plan is approved; if it is changed,
@@ -44,7 +44,7 @@ Follow every rule in `CLAUDE.md`, in particular:
 Templates: write raw templates that work (they extend `base.html`, use the right context
 variables, `{% url %}`, forms and `hx-*` attributes, and hold the final French text), with no
 styling work. Never change `templates/base.html`, `frontend/` or `static/`: those belong to the
-`design` agent.
+`design` agent. No hook stops you there: this rule is yours to keep.
 
 If a model changes, start the database and create the migration:
 
@@ -53,12 +53,24 @@ docker compose up -d db
 DJANGO_SETTINGS_MODULE=config.settings_test uv run manage.py makemigrations
 ```
 
-## 4. How to run the agents
+## Running the agents
 
-Each agent starts without this conversation. Give it what it needs: the feature in one or two
-sentences, the module(s) and the files changed. Read its whole report before going on.
+Steps 4 to 7 run the `design`, `tester`, `security` and `reviewer` agents.
 
-## 5. Design (only if templates or CSS changed)
+- Run each one as a sub-agent (the Agent tool), not as an agent-team teammate: the guard hooks
+  are confirmed for sub-agents only, and `design` gets its skill preloaded only as a sub-agent.
+- Each agent starts without this conversation. Give it the feature in one or two sentences, the
+  module(s) and the files changed; give `tester` the plan's list of tests as well.
+- Read its whole report before going on.
+
+**After any fix**, whatever its source (tester, security or reviewer finding):
+- a change to `templates/base.html`, `frontend/`, `static/`, or to the styling of a template
+  `design` already dressed, goes to `design` (run it again with the finding);
+- a missing or wrong test goes to `tester`;
+- then run `tester` again, then `security` again, before going on. A `tester` run or a
+  `security` verdict counts only if no file changed after it.
+
+## 4. Design (only if templates or CSS changed)
 
 Run `git status --porcelain --untracked-files=all`. If nothing is listed under `templates/`,
 `frontend/` or `static/`, and the feature needs no change to `templates/base.html`, skip this
@@ -68,33 +80,36 @@ Otherwise run the `design` agent with the templates to dress, what each page sho
 change needed in `templates/base.html`, `frontend/` or `static/`. If it hands something back
 (a context variable, a URL, a view change), make that change, then run `design` again.
 
-## 6. Tester
+## 5. Tester
 
-Run the `tester` agent with the changed module(s). It writes the missing tests in `tests/`,
-covering what the plan listed, and runs ruff, mypy and pytest.
+Run the `tester` agent once per changed module (a template counts for the module that renders
+it), or once with `all` when the change spans several modules. It writes the missing tests in
+`tests/`, covering what the plan listed, and runs ruff, mypy and pytest.
 
 When it reports a failure in the code (not in its tests), fix the code and run `tester` again,
 until every check passes. Never silence a check (`# noqa`, `# type: ignore`, skipped test) to get
 it green.
 
-## 7. Security (must be PASS)
+## 6. Security (must be PASS)
 
 Run the `security` agent on the branch. Its first line is the verdict.
 
-- `VERDICT: BLOCK`: fix every blocking finding, run `tester` again, then `security` again. Repeat
-  until the verdict is `PASS`. Never go to the next step on `BLOCK`.
-- `VERDICT: PASS`: fix the medium and low findings that are worth it; list the others in the PR
-  description. If pip-audit could not run, say so in the PR description.
+- `VERDICT: BLOCK`: fix every blocking finding (see **After any fix**), until the verdict is
+  `PASS`. Never go to the next step on `BLOCK`.
+- `VERDICT: PASS`: fix the medium and low findings that are worth it (see **After any fix**);
+  list the others in the PR description. If pip-audit could not run, say so in the PR
+  description.
 
-## 8. Review
+## 7. Review
 
-Run the `reviewer` agent on the diff and fix each finding. If a fix changes code or templates,
-run `tester` again, then `security` again (it must still answer `PASS`). If you disagree with a
-finding, leave the code as it is and explain why in the PR description.
+Run the `reviewer` agent on the diff and fix each finding (see **After any fix**). If you disagree
+with a finding, leave the code as it is and explain why in the PR description. The reviewer runs
+before the commit, so it cannot check the commit message: step 8 gives the rule.
 
-## 9. Commit, push, PR
+## 8. Commit, push, PR
 
-Only when the last `tester` run passed and the last `security` verdict is `PASS`:
+Only when the last `tester` run passed and the last `security` verdict is `PASS`, both with no
+file changed since:
 
 1. Commit with a message in English, with no `Co-Authored-By` line and no claude.ai link.
 2. `git push -u origin feature/<short-name>`

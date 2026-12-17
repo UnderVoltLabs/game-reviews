@@ -137,6 +137,7 @@ uv run mypy .
 - Added the modular monolith skeleton (`games`, `reviews`, `stats`, `catalog`), Docker Compose setup and CI-ready quality tooling.
 - Added the `reviewer` agent and the `/new-feature` skill.
 - Added the `tester`, `security` and `design` agents, their guard hooks, and enabled agent teams.
+- `/new-feature` now runs the `design` (if needed), `tester`, `security` (must answer `PASS`) and `reviewer` agents before the PR.
 - Moved the design to a hardware architecture look (circuit traces, single cyan neon, monospace labels).
 - Built the home page chip scene: neon ignition, trace pulses, header pulse, featured review ("Sur le banc d'essai") and score gauges.
 - Added the logo (header, favicon, engraved on the chip lid) and moved the stats onto the chip.
