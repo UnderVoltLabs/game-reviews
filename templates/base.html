@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>{% block title %}Undervolt Review{% endblock %}</title>
+  <link rel="icon" href="{% static 'img/favicon.ico' %}" sizes="48x48">
+  <link rel="icon" href="{% static 'img/icon-192.png' %}" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="{% static 'img/apple-touch-icon.png' %}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Michroma&family=Share+Tech+Mono&display=swap">
@@ -19,7 +22,10 @@
     <span class="header-trace" aria-hidden="true"></span>
     <span class="header-pulse" aria-hidden="true"></span>
     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-8">
-      <a href="{% url 'reviews:home' %}" class="glow-title text-base sm:text-lg">Undervolt Review</a>
+      <a href="{% url 'reviews:home' %}" class="glow-title flex items-center gap-3 text-base sm:text-lg">
+        <img src="{% static 'img/logo.png' %}" alt="" width="40" height="40" class="size-10 shrink-0">
+        Undervolt Review
+      </a>
       <nav aria-label="Navigation principale" class="flex gap-8">
         {% url 'reviews:home' as home_url %}
         <a href="{{ home_url }}" class="tab"{% if request.path == home_url %} aria-current="page"{% endif %}>Reviews</a>

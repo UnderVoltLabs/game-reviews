@@ -133,5 +133,7 @@ def test_home_without_reviews_shows_scene_and_empty_state(client: Client) -> Non
     # The breathing halo copies the title through data-text (.chip-title::after)
     assert 'data-text="Undervolt Review"' in html
     assert 'class="header-pulse"' in html
+    assert "img/logo.png" in html
+    assert "img/favicon.ico" in html
     assert "Aucun jeu sur le banc pour l'instant." in html
     assert 'id="banc-essai"' not in html
