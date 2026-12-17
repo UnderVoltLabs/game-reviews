@@ -63,15 +63,15 @@ Templates live in the root `templates/` directory (not inside apps), all extendi
 ## Front-end
 
 - **Tailwind v4 via django-tailwind-cli** (standalone binary downloaded into `.django_tailwind_cli/`, no Node). Source: `frontend/tailwind.css`; generated output, ignored by git: `static/css/tailwind.css`. The source must stay outside `STATICFILES_DIRS` (`static/`), otherwise the package warns.
-- The `DESIGN.md` tokens live in the `@theme` block of `frontend/tailwind.css` (colors `bg`, `panel`, `cyan`, `text-soft`…, fonts `font-display` = Michroma, `font-body` = Barlow). All border radii are disabled (`--radius-*: initial`) except `--radius-disc`.
-- Custom components in `@layer components`: `.panel` (corners cut with `clip-path`; the background acts as the border and `::before` fills it), `.btn-primary`, `.score-disc` (score passed as `style="--score: N"`), `.tab` (active via `aria-current="page"`), `.glow-title`, `.display-title`.
+- The `DESIGN.md` tokens live in the `@theme` block of `frontend/tailwind.css` (colors `bg`, `panel`, `trace`, `cyan`, `text-soft`…, fonts `font-display` = Michroma, `font-body` = Barlow, `font-mono` = Share Tech Mono, neon glow layers `--glow-near`/`--glow-mid`/`--glow-far`). All border radii are disabled (`--radius-*: initial`) except `--radius-disc`.
+- Custom components in `@layer components`: `.panel` (corners cut with `clip-path`; the background acts as the border and `::before` fills it), `.btn-primary`, `.score-disc` (score passed as `style="--score: N"`), `.tab` (active via `aria-current="page"`), `.label` (monospace uppercase labels and metadata), `.glow-title`, `.display-title`. The page background is a circuit-trace SVG pattern on `body`.
 - htmx is served locally by django-htmx (`{% htmx_script %}`), not from a CDN. The CSRF token is sent through `hx-headers` on `<body>`. `request.htmx` is available in views (django-htmx middleware).
 
 ## Design guidelines (DESIGN.md)
 
 Every UI change must follow `DESIGN.md`. The points that break most easily:
-- cold colors only; cyan is reserved for lines, outlines, scores, links and actions, never for paragraphs;
+- hardware-architecture look (circuit traces, chips) in neon lines; cold colors only and a single neon, cyan, reserved for lines, outlines, scores, links and actions, never for paragraphs;
 - no rounded corners (except the score disc), no grey shadows, no glassmorphism;
-- Michroma only for headings and game titles, never for a paragraph; no Orbitron, no Inter, no emojis as icons;
+- Michroma only for headings and game titles, Share Tech Mono only for short labels and metadata, never either for a paragraph; no Orbitron, no Inter, no emojis as icons;
 - no arcade clichés, no retrowave, and nothing borrowed from an existing film or game;
 - fluid headings (`clamp`), single column on mobile, WCAG AA contrast, and no animation under `prefers-reduced-motion`.

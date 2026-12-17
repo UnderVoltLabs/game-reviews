@@ -11,16 +11,23 @@
   --color-slot: #061420;
   --color-line-idle: #1c6e8c;
   --color-line-dim: #0b2a3a;
+  --color-trace: #071c27;
   --color-text: #efffff;
   --color-text-soft: #a9d8e6;
   --color-muted: #5e8ca6;
-  --color-cyan: #4df3ff;
+  --color-cyan: #4df3ff; /* the only neon */
   --color-blue: #1e90ff;
   --color-ice: #8fb7ff;
 
-  /* Type: Michroma for headings, Barlow for text */
+  /* Type: Michroma for headings, Barlow for text, Share Tech Mono for labels */
   --font-display: "Michroma", ui-sans-serif, sans-serif;
   --font-body: "Barlow", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Share Tech Mono", ui-monospace, monospace;
+
+  /* Neon glow in three layers: near, mid, far (blue) */
+  --glow-near: 0 0 6px rgb(77 243 255 / 0.9);
+  --glow-mid: 0 0 18px rgb(77 243 255 / 0.6);
+  --glow-far: 0 0 44px rgb(30 144 255 / 0.5);
 
   /* No rounded corners, except the score disc */
   --radius-*: initial;
@@ -40,11 +47,9 @@
 
   body {
     min-height: 100vh;
-    /* Very subtle HUD grid */
-    background-image:
-      linear-gradient(to right, rgb(28 110 140 / 0.08) 1px, transparent 1px),
-      linear-gradient(to bottom, rgb(28 110 140 / 0.08) 1px, transparent 1px);
-    background-size: 48px 48px;
+    /* Circuit board traces: straight runs, 45° bends, square pads */
+    background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><g fill='none' stroke='%23071C27' stroke-width='1.5'><path d='M16 40H80L104 64H184'/><path d='M216 24V96L192 120H140'/><path d='M40 112V168L64 192H128'/><path d='M160 168H196L220 192V224'/><path d='M16 224H80'/></g><g fill='%23071C27'><rect x='13' y='37' width='6' height='6'/><rect x='181' y='61' width='6' height='6'/><rect x='213' y='21' width='6' height='6'/><rect x='137' y='117' width='6' height='6'/><rect x='37' y='109' width='6' height='6'/><rect x='125' y='189' width='6' height='6'/><rect x='157' y='165' width='6' height='6'/><rect x='217' y='221' width='6' height='6'/><rect x='13' y='221' width='6' height='6'/><rect x='77' y='221' width='6' height='6'/></g></svg>");
+    background-size: 240px 240px;
   }
 
   h1,
@@ -57,6 +62,7 @@
   :focus-visible {
     outline: 2px solid var(--color-cyan);
     outline-offset: 3px;
+    box-shadow: var(--glow-near), var(--glow-mid), var(--glow-far);
   }
 }
 
@@ -67,10 +73,7 @@
     letter-spacing: 0.06em;
     line-height: 1.1;
     color: var(--color-text);
-    text-shadow:
-      0 0 6px rgb(77 243 255 / 0.8),
-      0 0 22px rgb(77 243 255 / 0.45),
-      0 0 48px rgb(30 144 255 / 0.4);
+    text-shadow: var(--glow-near), var(--glow-mid), var(--glow-far);
     animation: var(--animate-hum);
   }
 
@@ -95,7 +98,17 @@
   .tab[aria-current="page"] {
     color: var(--color-cyan);
     border-bottom-color: var(--color-cyan);
-    text-shadow: 0 0 8px rgb(77 243 255 / 0.6);
+    text-shadow: var(--glow-near), var(--glow-mid), var(--glow-far);
+  }
+
+  /* Label: monospace, uppercase, like PCB silkscreen; never for paragraphs */
+  .label {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1.4;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-muted);
   }
 
   /* Cut-corner panel (45°, 18px): the background acts as the border, ::before fills it */
@@ -183,7 +196,7 @@
       var(--color-line-dim) 0
     );
     mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
-    filter: drop-shadow(0 0 4px rgb(77 243 255 / 0.5));
+    filter: drop-shadow(var(--glow-near)) drop-shadow(var(--glow-mid)) drop-shadow(var(--glow-far));
   }
 
   .image-slot {
