@@ -74,10 +74,13 @@ The project is built with Claude Code; the rules it follows are in [CLAUDE.md](C
   pytest, ruff and mypy; writes only in `tests/`.
 - `design` agent (`.claude/agents/design.md`): sole owner of `templates/base.html`, `frontend/`
   and `static/`; dresses the raw templates of the other agents following DESIGN.md, with the
-  `frontend-design` skill.
+  `frontend-design` skill. It writes no `.js` (the Tailwind build could run it).
 - Hooks (`.claude/hooks/`) block pushes to `main`, run ruff on edited Python files, and keep
-  each agent to its own commands and files. Agent teams are enabled in `.claude/settings.json`;
-  the guards are confirmed for sub-agents, not yet for agent-team teammates.
+  each agent to its own commands and files. `agent_identity.py` tells which agent a call comes
+  from, for sub-agents and agent-team teammates alike, and blocks an agent it cannot identify.
+- Agent teams are enabled in `.claude/settings.json`, with teammates pinned to
+  `"teammateMode": "in-process"`, the only mode the guards are verified in. After a Claude Code
+  upgrade, check that a `security` teammate's `touch x` is still blocked.
 
 ## Run with Docker
 
@@ -146,3 +149,5 @@ uv run mypy .
 - Added the logo (header, favicon, engraved on the chip lid) and moved the stats onto the chip.
 - Added the `tester`, `security` and `design` agents, their guard hooks, and enabled agent teams.
 - `/new-feature` now runs the `design` (if needed), `tester`, `security` (must answer `PASS`) and `reviewer` agents before the PR.
+- The guard hooks now recognize agent-team teammates (`agent_identity.py`) and fail closed on an unknown agent; teammates are pinned to in-process mode.
+- The Bash guard accepts `git -C <project dir>`, and refuses backslashes and carriage returns.
