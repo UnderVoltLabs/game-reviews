@@ -1,0 +1,61 @@
+[project]
+name = "undervolt-review"
+version = "0.1.0"
+description = "Undervolt Review - video game reviews"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "django>=6.0",
+    "dj-database-url>=2.3",
+    "django-htmx>=1.21",
+    "django-tailwind-cli>=4.0",
+    "gunicorn>=23.0",
+    "pillow>=11.0",
+    "psycopg[binary]>=3.2",
+    "whitenoise>=6.8",
+    "django-stubs-ext>=6.1",
+]
+
+[dependency-groups]
+dev = [
+    "django-stubs[compatible-mypy]>=5.1",
+    "pytest>=8.3",
+    "pytest-django>=4.9",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+extend-exclude = ["**/migrations/*"]
+
+[tool.ruff.lint]
+# D102/D103/D105: every method and function has a docstring; D200: kept on one line.
+select = ["E", "F", "I", "UP", "B", "DJ", "ANN", "D102", "D103", "D105", "D200"]
+ignore = ["ANN401"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings_test"
+testpaths = ["tests"]
+addopts = "--strict-markers"
+
+[tool.mypy]
+python_version = "3.13"
+plugins = ["mypy_django_plugin.main"]
+disallow_untyped_defs = true
+check_untyped_defs = true
+warn_unused_ignores = true
+exclude = ["/migrations/", "^\\.venv/"]
+
+[[tool.mypy.overrides]]
+module = ["dj_database_url.*", "django_tailwind_cli.*"]
+ignore_missing_imports = true
+
+[tool.django-stubs]
+django_settings_module = "config.settings_test"

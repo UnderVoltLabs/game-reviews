@@ -1,0 +1,220 @@
+/* Tailwind v4 source for Undervolt Review. Tokens and components come from DESIGN.md. */
+@import "tailwindcss";
+
+@source "../templates";
+@source "../modules";
+
+@theme {
+  /* Colors (cold only) */
+  --color-bg: #000308;
+  --color-panel: #02070d;
+  --color-slot: #061420;
+  --color-line-idle: #1c6e8c;
+  --color-line-dim: #0b2a3a;
+  --color-text: #efffff;
+  --color-text-soft: #a9d8e6;
+  --color-muted: #5e8ca6;
+  --color-cyan: #4df3ff;
+  --color-blue: #1e90ff;
+  --color-ice: #8fb7ff;
+
+  /* Type: Michroma for headings, Barlow for text */
+  --font-display: "Michroma", ui-sans-serif, sans-serif;
+  --font-body: "Barlow", ui-sans-serif, system-ui, sans-serif;
+
+  /* No rounded corners, except the score disc */
+  --radius-*: initial;
+  --radius-disc: 9999px;
+
+  --animate-hum: hum 6s linear infinite;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-body);
+    font-size: 18px;
+    line-height: 1.6;
+  }
+
+  body {
+    min-height: 100vh;
+    /* Very subtle HUD grid */
+    background-image:
+      linear-gradient(to right, rgb(28 110 140 / 0.08) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(28 110 140 / 0.08) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 400;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-cyan);
+    outline-offset: 3px;
+  }
+}
+
+@layer components {
+  /* Glowing title: white, cyan then blue halo, slight hum */
+  .glow-title {
+    font-family: var(--font-display);
+    letter-spacing: 0.06em;
+    line-height: 1.1;
+    color: var(--color-text);
+    text-shadow:
+      0 0 6px rgb(77 243 255 / 0.8),
+      0 0 22px rgb(77 243 255 / 0.45),
+      0 0 48px rgb(30 144 255 / 0.4);
+    animation: var(--animate-hum);
+  }
+
+  .display-title {
+    font-size: clamp(2.25rem, 7vw + 0.5rem, 6rem);
+  }
+
+  /* Text tabs: the active one is underlined and glowing */
+  .tab {
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+    padding-block: 0.5rem;
+    border-bottom: 1px solid transparent;
+    transition: color 150ms linear, border-color 150ms linear;
+  }
+  .tab:hover {
+    color: var(--color-text-soft);
+  }
+  .tab[aria-current="page"] {
+    color: var(--color-cyan);
+    border-bottom-color: var(--color-cyan);
+    text-shadow: 0 0 8px rgb(77 243 255 / 0.6);
+  }
+
+  /* Cut-corner panel (45°, 18px): the background acts as the border, ::before fills it */
+  .panel {
+    --cut: 18px;
+    position: relative;
+    isolation: isolate;
+    background-color: var(--color-line-idle);
+    clip-path: polygon(
+      var(--cut) 0,
+      100% 0,
+      100% calc(100% - var(--cut)),
+      calc(100% - var(--cut)) 100%,
+      0 100%,
+      0 var(--cut)
+    );
+    transition: background-color 150ms linear;
+  }
+  .panel::before {
+    --inner: calc(var(--cut) - 0.4px);
+    content: "";
+    position: absolute;
+    inset: 1px;
+    z-index: -1;
+    background-color: var(--color-panel);
+    clip-path: polygon(
+      var(--inner) 0,
+      100% 0,
+      100% calc(100% - var(--inner)),
+      calc(100% - var(--inner)) 100%,
+      0 100%,
+      0 var(--inner)
+    );
+  }
+  .panel:hover,
+  .panel:focus-within {
+    background-color: var(--color-cyan);
+  }
+
+  /* Primary button: solid cyan, 12px cut corners */
+  .btn-primary {
+    --cut: 12px;
+    display: inline-block;
+    padding: 0.75rem 1.75rem;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-bg);
+    background-color: var(--color-cyan);
+    clip-path: polygon(
+      var(--cut) 0,
+      100% 0,
+      100% calc(100% - var(--cut)),
+      calc(100% - var(--cut)) 100%,
+      0 100%,
+      0 var(--cut)
+    );
+    transition: background-color 150ms linear;
+  }
+  .btn-primary:hover,
+  .btn-primary:focus-visible {
+    background-color: var(--color-text);
+  }
+
+  /* Score disc: cyan ring filled by --score (out of 10), number in the center */
+  .score-disc {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 4rem;
+    height: 4rem;
+    font-family: var(--font-display);
+    font-size: 1.125rem;
+    color: var(--color-text);
+  }
+  .score-disc::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-disc);
+    background: conic-gradient(
+      var(--color-cyan) calc(var(--score, 0) * 10%),
+      var(--color-line-dim) 0
+    );
+    mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+    filter: drop-shadow(0 0 4px rgb(77 243 255 / 0.5));
+  }
+
+  .image-slot {
+    background-color: var(--color-slot);
+  }
+}
+
+@keyframes hum {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  46% {
+    opacity: 1;
+  }
+  48% {
+    opacity: 0.92;
+  }
+  50% {
+    opacity: 1;
+  }
+  73% {
+    opacity: 0.96;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
