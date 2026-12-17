@@ -1,24 +1,27 @@
-"""PreToolUse hook on Bash: limit the restricted sub-agents to their own list of commands.
+"""PreToolUse hook on Bash: limit the restricted agents to their own list of commands.
 
-Claude Code adds `agent_type` (the agent's name) to the hook input when the tool call comes
-from a sub-agent. For each agent named in RULES, every simple command of the line must start
+The calling agent's definition is found by agent_identity.resolve_agent, for sub-agents and
+agent-team teammates alike (a teammate named `security-audit` is still the security agent).
+For each agent named in RULES, every simple command of the line must start
 with one of that agent's allowed prefixes, word for word, and what follows the prefix must pass
 the rule's argument check (an allowlist, so abbreviated or unknown flags are refused); anything
-else is blocked with exit code 2. Other agents and the main session are not checked.
+else is blocked with exit code 2. Other agents and a plain main session (no `--agent`) are not
+checked, except that any agent whose definition cannot be resolved is blocked.
 git's leading `--no-pager` and `-C <dir>` options are dropped first when git ends up in the
 project folder (each `-C` relative to the previous one, no `~`): `git -C <project> status` is
 `git status`, while git sent to any other folder is refused.
 This is a guard rail, not a sandbox: `pytest` runs test code, for one.
 """
 
-import json
 import os
 import shlex
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import NoReturn
+from typing import Any, NoReturn
+
+from agent_identity import check_agent, run_hook
 
 Prefix = tuple[str, ...]
 # Returns why the words after the prefix are refused, or None when they are fine
@@ -167,10 +170,9 @@ def check_simple_command(agent: str, words: list[str], cwd: Path, project: Path)
     block(agent, refusal)
 
 
-def main() -> None:
-    """Check every simple command of a Bash call made by a restricted sub-agent."""
-    payload = json.load(sys.stdin)
-    agent = payload.get("agent_type")
+def check(payload: dict[str, Any]) -> None:
+    """Check every simple command of a Bash call made by a restricted agent."""
+    agent = check_agent("agent_bash_guard.py", payload, RULES)
     if agent not in RULES:
         return
     cwd = Path(payload.get("cwd") or ".").resolve()
@@ -200,4 +202,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    run_hook("agent_bash_guard.py", check)
