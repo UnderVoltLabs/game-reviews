@@ -1,66 +1,98 @@
-# Undervolt Review
+# 🎮 Undervolt Review
 
-Site de reviews de jeux vidéo. Django 6, PostgreSQL, HTMX et Tailwind CSS. La charte graphique est décrite dans [DESIGN.md](DESIGN.md).
+A personal video game review site, built as a clean **modular monolith**:
+a small Django app with strict module boundaries, typed code, tests, and a
+fully containerized setup. The interface is in French; code, comments and
+commits are in English.
 
-## Prérequis
+## Goal
 
-- [uv](https://docs.astral.sh/uv/)
-- Docker avec Docker Compose
+A fun side project: the point is to learn **multi-agent** development by
+building a website for the pleasure of it.
 
-## Lancer avec Docker
+## Stack
+
+| Layer | Tool |
+|-------|------|
+| Backend | Django 6 (Python, managed with [uv](https://docs.astral.sh/uv/)) |
+| Database | PostgreSQL |
+| Front end | HTMX + Tailwind CSS v4 (standalone binary, no Node) |
+| Packaging | Docker + Docker Compose, gunicorn |
+| Quality | pytest, ruff, mypy (strict on defs) |
+
+The visual identity is described in [DESIGN.md](DESIGN.md).
+
+## Architecture
+
+Business code lives in `modules/`. Each module exposes its public API in
+`services.py`.
+
+| Module | Role |
+|--------|------|
+| `games` | Games (title, platform, cover art) |
+| `reviews` | Reviews (game, score out of 10, text, date) and the home page |
+| `stats` | Statistics (review count, average score), loaded by HTMX |
+| `catalog` | ScreenScraper client to fetch cover art (empty for now) |
+
+Rules:
+- Logic goes in `services.py`. Views stay thin: call a service, then render.
+- A module never reads another module's models: it goes through that module's services.
+- Services take keyword-only arguments and validate with `full_clean()` before saving.
+- Every function has a one-line docstring, and the code is fully typed.
+
+## Run with Docker
 
 ```bash
-cp .env.example .env          # puis changer SECRET_KEY
+cp .env.example .env          # then change SECRET_KEY
 docker compose up --build
 docker compose exec web python manage.py createsuperuser
 ```
 
-- Site : http://localhost:8000
-- Admin (jeux et reviews) : http://localhost:8000/admin/
+- Site: http://localhost:8000
+- Admin (games and reviews): http://localhost:8000/admin/
 
-Le conteneur `web` applique les migrations au démarrage puis lance gunicorn.
+The `web` container applies migrations on startup, then runs gunicorn.
 
-## Développement local
+## Local development
 
-La base PostgreSQL tourne dans Docker, Django tourne sur la machine :
+PostgreSQL runs in Docker, Django runs on the host:
 
 ```bash
 cp .env.example .env
 docker compose up -d db
 uv sync
-set -a && source .env && set +a   # charge les variables dans le shell
+set -a && source .env && set +a
 uv run manage.py migrate
 uv run manage.py createsuperuser
-uv run manage.py tailwind runserver   # runserver + recompilation Tailwind en continu
+uv run manage.py tailwind runserver   # runserver + live Tailwind rebuild
 ```
 
-Au premier lancement, django-tailwind-cli télécharge le binaire Tailwind dans `.django_tailwind_cli/` (pas besoin de Node).
+On first run, django-tailwind-cli downloads the Tailwind binary into `.django_tailwind_cli/`.
 
-## Tests et qualité
+## Tests and quality
 
 ```bash
-docker compose up -d db   # les tests tournent sur PostgreSQL
+docker compose up -d db       # tests run on PostgreSQL
 uv run pytest
-uv run ruff check .
-uv run ruff format .
+uv run ruff check . && uv run ruff format .
 uv run mypy .
 ```
 
-`pytest` et `mypy` utilisent `config/settings_test.py`, qui fournit des valeurs par défaut : pas besoin de charger `.env`.
+`pytest` and `mypy` use `config/settings_test.py`, which provides default values: no `.env` needed.
 
-## Architecture
+## Progress
 
-Monolithe modulaire. Le code métier vit dans `modules/` :
+| Step | Status |
+|------|--------|
+| Django skeleton, Docker setup | ✅ Done |
+| Games and reviews (models, admin, home page) | ✅ Done |
+| HTMX stats fragment | ✅ Done |
+| Tailwind theme from DESIGN.md | ✅ Done |
+| ScreenScraper client (cover art) | ⬜ Planned |
+| Public review pages | ⬜ Planned |
 
-| Module    | Rôle                                                        |
-|-----------|-------------------------------------------------------------|
-| `games`   | Jeux (titre, plateforme, jaquette)                          |
-| `reviews` | Reviews (jeu, note sur 10, texte, date) et page d'accueil   |
-| `catalog` | Client ScreenScraper (vide pour l'instant)                  |
-| `stats`   | Statistiques (nombre de reviews, note moyenne)              |
+## Log
 
-Règles :
-
-- La logique va dans `services.py`. Les vues restent minces : elles appellent un service et rendent un template.
-- Un module ne lit jamais les `models` d'un autre module : il passe par ses `services`.
-- Le code est typé et vérifié par mypy.
+### 2026-12
+- Project renamed to Undervolt Review.
+- Added the modular monolith skeleton (`games`, `reviews`, `stats`, `catalog`), Docker Compose setup and CI-ready quality tooling.
