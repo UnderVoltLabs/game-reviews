@@ -23,8 +23,9 @@ Prefix = tuple[str, ...]
 ArgsCheck = Callable[[list[str]], str | None]
 
 # Characters bash rewrites after the hook has read the line: quoting ($'...'), brace and
-# glob expansion, variables, command substitution. A flag could hide behind any of them.
-SHELL_REWRITES = ("$", "`", "{", "}", "*", "?", "[")
+# glob expansion, variables, command substitution, and backslashes (a backslash-newline joins
+# two lines into one word). A flag could hide behind any of them.
+SHELL_REWRITES = ("$", "`", "{", "}", "*", "?", "[", "\\")
 PUNCTUATION = ";&|<>()"
 
 # git options that write files or run other programs (also refused when abbreviated)

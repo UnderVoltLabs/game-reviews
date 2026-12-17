@@ -7,7 +7,7 @@ Claude Code records it at spawn time, in files that are internals, not documente
   definition for a sub-agent, the name for a teammate); a teammate also has `teamName`, and
   `spawnedAgentType`/`customAgentType` when it was spawned from a definition;
 - `<config dir>/teams/<teamName>/config.json`: the teammate's member entry, with `agentType`.
-A teammate with no type in either file was spawned without one: it is `general-purpose`.
+A teammate the team config lists with no type in either file is `general-purpose`.
 A call with `agent_type` but no `agent_id` is a main session started with `claude --agent`.
 
 The hooks fail closed: if any name found is a restricted agent, its rules apply (two different
@@ -56,17 +56,17 @@ def config_dir() -> Path:
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 
 
-def team_member_type(team: object, name: object) -> str | None:
-    """Return the agent type the team config records for a teammate, if any."""
+def team_member_type(team: object, name: object) -> tuple[bool, str | None]:
+    """Return whether the team config lists the teammate, and the agent type it records."""
     if not (isinstance(team, str) and SAFE_ID.fullmatch(team) and isinstance(name, str)):
-        return None
+        return False, None
     config = read_json(config_dir() / "teams" / team / "config.json")
     members = config.get("members") if config else None
     for member in members if isinstance(members, list) else ():
         if isinstance(member, dict) and member.get("name") == name:
             found = member.get("agentType")
-            return found if isinstance(found, str) else None
-    return None
+            return True, found if isinstance(found, str) else None
+    return False, None
 
 
 def known_definitions(payload: dict[str, Any]) -> set[str]:
@@ -96,9 +96,11 @@ def candidates(payload: dict[str, Any]) -> tuple[list[Any], str]:
         return [], f"its metadata file ({meta_path(payload)}) has no agentType"
     names = [meta.get("spawnedAgentType"), meta.get("customAgentType")]
     if "teamName" in meta:  # a teammate: agentType and agent_type are only its name
-        names.append(team_member_type(meta.get("teamName"), meta.get("name")))
-        found = [name for name in names if isinstance(name, str) and name]
-        return [*(found or [GENERAL_PURPOSE]), meta["agentType"], agent], ""
+        listed, team_type = team_member_type(meta.get("teamName"), meta.get("name"))
+        typed = [name for name in [*names, team_type] if isinstance(name, str) and name]
+        if not typed and not listed:
+            return [], f"team '{meta.get('teamName')}' has no readable entry for this teammate"
+        return [*(typed or [GENERAL_PURPOSE]), meta["agentType"], agent], ""
     return [*names, meta["agentType"], agent], ""
 
 
