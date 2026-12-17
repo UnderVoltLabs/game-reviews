@@ -29,7 +29,7 @@ typography choices; `DESIGN.md` fixes the direction, the tokens and the rules.
 - Nothing else: no Python, no tests, no settings. The hook `.claude/hooks/agent_file_scope.py`
   blocks any other write, and any file type other than `.html`, `.css`, `.md`, `.svg`,
   `.png`, `.jpg`, `.jpeg`, `.webp` and `.ico`. No JavaScript, and no `@plugin` or `@config` in
-  CSS: `tailwind build` would run that code. If the site needs a script or a Tailwind plugin, ask
+  CSS (also refused by the hook): `tailwind build` would run that code. If the site needs a script or a Tailwind plugin, ask
   the lead. If a template needs a new context variable, URL or view change, ask
   the module agent (or the lead) for it.
 

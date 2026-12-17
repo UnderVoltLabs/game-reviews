@@ -6,8 +6,10 @@ Agents named in SCOPES may only write inside their scope (an empty scope
 means read-only). The design agent is the only agent that may write its own files
 (DESIGN_OWNED), so any other agent is blocked there, and it may only write markup, style,
 docs and image files (DESIGN_EXTENSIONS): no Python or JavaScript it could then run through
-pytest or `tailwind build`. Nor may it leave a `@plugin` or `@config` rule in a CSS file, since
-Tailwind runs the JavaScript those load (the file's text after the change is checked).
+pytest or `tailwind build`; leaving out `.js` is what keeps Tailwind from running its code.
+As a second line, a CSS write that holds `@plugin` or `@config` (which load JavaScript) is
+refused: a best-effort text check (comments and backslashes ignored, the inserted text and the
+file after the change both checked), which a CSS `@import` of another file type gets around.
 Only Edit, Write and NotebookEdit go through this hook: Bash writes are not seen here.
 A plain main session (no `--agent`) is not checked; any agent whose definition cannot be
 resolved is blocked.
@@ -35,8 +37,9 @@ DESIGN_EXTENSIONS = (
     ".webp",
     ".ico",
 )
-# Tailwind rules that load and run a JavaScript file at build time
+# Tailwind rules that load and run a JavaScript file at build time, and CSS comments
 TAILWIND_JS_RULES = re.compile(r"@\s*(plugin|config)\b", re.IGNORECASE)
+CSS_COMMENT = re.compile(r"/\*.*?(\*/|$)", re.DOTALL)
 SCOPES: dict[str, tuple[str, ...]] = {
     "tester": ("tests/",),
     DESIGN: ("templates/", "frontend/", "static/", "DESIGN.md"),
@@ -59,16 +62,21 @@ def matches(relative: str, patterns: tuple[str, ...]) -> bool:
     )
 
 
-def text_after(path: Path, tool_input: dict[str, Any]) -> str:
-    """Return a file's text as it would be after the Edit or Write call."""
+def texts_after(path: Path, tool_input: dict[str, Any]) -> list[str]:
+    """Return the text an Edit or Write call inserts and the file's text after it."""
     if "content" in tool_input:
-        return str(tool_input["content"])
+        return [str(tool_input["content"])]
     old, new = str(tool_input.get("old_string", "")), str(tool_input.get("new_string", ""))
     try:
         current = path.read_text()
     except (OSError, ValueError):
-        return new
-    return current.replace(old, new, -1 if tool_input.get("replace_all") else 1)
+        return [new]
+    return [new, current.replace(old, new, -1 if tool_input.get("replace_all") else 1)]
+
+
+def loads_javascript(css: str) -> bool:
+    """Tell whether CSS text holds a Tailwind rule that loads JavaScript."""
+    return bool(TAILWIND_JS_RULES.search(CSS_COMMENT.sub("", css).replace("\\", "")))
 
 
 def check(payload: dict[str, Any]) -> None:
@@ -91,7 +99,7 @@ def check(payload: dict[str, Any]) -> None:
         if agent == DESIGN and path.suffix.lower() not in DESIGN_EXTENSIONS:
             block(f"the design agent may only write {', '.join(DESIGN_EXTENSIONS)} files.")
         if agent == DESIGN and path.suffix.lower() == ".css":
-            if TAILWIND_JS_RULES.search(text_after(path, tool_input)):
+            if any(loads_javascript(text) for text in texts_after(path, tool_input)):
                 block("the design agent may not use @plugin or @config: Tailwind runs that JS.")
     elif relative is not None and matches(relative, DESIGN_OWNED):
         block(

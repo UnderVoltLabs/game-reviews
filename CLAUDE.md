@@ -24,7 +24,7 @@ The guard hooks recognize an agent through `.claude/hooks/agent_identity.py`. A 
 - `reviewer`: reviews the branch diff before a PR. Read-only (`git diff`/`log`/`status`/`show`).
 - `security`: read-only audit (SQL injection, XSS, CSRF on HTMX requests, secrets, admin access, image downloads, pip-audit). Its first line is `VERDICT: BLOCK` or `VERDICT: PASS`: on `BLOCK`, no PR is opened or pushed until it answers `PASS`.
 - `tester`: writes the missing tests for a given module, runs pytest, ruff and mypy, reports failures. Writes only in `tests/`.
-- `design`: sole owner of `templates/base.html`, `frontend/` and `static/` (any other sub-agent's Edit/Write is blocked there); also dresses module templates and edits `DESIGN.md`. It may not write `.js` files nor put `@plugin`/`@config` in CSS, since `tailwind build` (which it may run) would execute that JavaScript; the lead adds those when needed. Module work delivers raw, working templates first; `design` dresses them without changing variables, URLs, `hx-*` attributes or French text.
+- `design`: sole owner of `templates/base.html`, `frontend/` and `static/` (any other sub-agent's Edit/Write is blocked there); also dresses module templates and edits `DESIGN.md`. It may not write `.js` files, since `tailwind build` (which it may run) would execute JavaScript loaded by `@plugin`/`@config`; that extension list is the real control, and a best-effort text check also refuses those two rules in its CSS. The lead adds scripts or plugins when needed. Module work delivers raw, working templates first; `design` dresses them without changing variables, URLs, `hx-*` attributes or French text.
 
 ## Commands
 
