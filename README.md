@@ -1,4 +1,6 @@
-# 🎮 Undervolt Review
+<p align="center"><img src="static/img/logo.png" alt="Undervolt Review logo: a chip with a V drawn in circuit traces" width="160"></p>
+
+# Undervolt Review
 
 A personal video game review site, built as a clean **modular monolith**:
 a small Django app with strict module boundaries, typed code, tests, and a
@@ -14,13 +16,27 @@ building a website for the pleasure of it.
 
 | Layer | Tool |
 |-------|------|
-| Backend | Django 6 (Python, managed with [uv](https://docs.astral.sh/uv/)) |
+| Backend | Django 6 (Python 3.14, managed with [uv](https://docs.astral.sh/uv/)) |
 | Database | PostgreSQL |
 | Front end | HTMX + Tailwind CSS v4 (standalone binary, no Node) |
-| Packaging | Docker + Docker Compose, gunicorn |
+| Packaging | Docker + Docker Compose, gunicorn, WhiteNoise |
 | Quality | pytest, ruff, mypy (strict on defs) |
 
-The visual identity is described in [DESIGN.md](DESIGN.md).
+## Look
+
+The site is a motherboard seen from above, in the dark, lit by a single cyan neon.
+[DESIGN.md](DESIGN.md) is the reference for every UI change.
+
+- **Home page**: a processor chip with pins and circuit traces running to the page edges.
+  It lights up like a neon tube on load, and current pulses run along two traces. Its lid is
+  silkscreened with the logo, a part number and the stats (review count, average score).
+- **Scores**: a 10-segment gauge; the higher the score, the brighter its glow.
+- **Header**: its bottom border is a trace that a pulse lights up on hover or focus.
+- **Accessibility**: WCAG AA contrast, flicker kept under 3 flashes a second, and no
+  animation under `prefers-reduced-motion`.
+
+The logo's original is `frontend/brand/logo-source.jpg`; the served files in `static/img/`
+(logo, favicons) are cut out of its black background.
 
 ## Architecture
 
@@ -39,6 +55,15 @@ Rules:
 - A module never reads another module's models: it goes through that module's services.
 - Services take keyword-only arguments and validate with `full_clean()` before saving.
 - Every function has a one-line docstring, and the code is fully typed.
+
+## Working with Claude Code
+
+The project is built with Claude Code; the rules it follows are in [CLAUDE.md](CLAUDE.md).
+
+- `/new-feature <idea>` (`.claude/skills/new-feature/`): fresh branch from `main`, plan shown
+  for approval, code, tests, ruff + mypy + pytest until green, review, then a PR. It never merges.
+- `reviewer` agent (`.claude/agents/reviewer.md`): reviews the diff before a PR (bugs,
+  migrations, security, module boundaries, DESIGN.md, tests) and lists findings by severity.
 
 ## Run with Docker
 
@@ -88,6 +113,9 @@ uv run mypy .
 | Games and reviews (models, admin, home page) | ✅ Done |
 | HTMX stats fragment | ✅ Done |
 | Tailwind theme from DESIGN.md | ✅ Done |
+| Claude Code setup (reviewer agent, `/new-feature` skill) | ✅ Done |
+| Hardware design: home chip scene, neon, score gauge | ✅ Done |
+| Logo and favicon | ✅ Done |
 | ScreenScraper client (cover art) | ⬜ Planned |
 | Public review pages | ⬜ Planned |
 
@@ -96,3 +124,7 @@ uv run mypy .
 ### 2026-12
 - Project renamed to Undervolt Review.
 - Added the modular monolith skeleton (`games`, `reviews`, `stats`, `catalog`), Docker Compose setup and CI-ready quality tooling.
+- Added the `reviewer` agent and the `/new-feature` skill.
+- Moved the design to a hardware architecture look (circuit traces, single cyan neon, monospace labels).
+- Built the home page chip scene: neon ignition, trace pulses, header pulse, featured review ("Sur le banc d'essai") and score gauges.
+- Added the logo (header, favicon, engraved on the chip lid) and moved the stats onto the chip.
