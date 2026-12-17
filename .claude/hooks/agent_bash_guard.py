@@ -7,13 +7,18 @@ with one of that agent's allowed prefixes, word for word, and what follows the p
 the rule's argument check (an allowlist, so abbreviated or unknown flags are refused); anything
 else is blocked with exit code 2. Other agents and a plain main session (no `--agent`) are not
 checked, except that any agent whose definition cannot be resolved is blocked.
+git's leading `--no-pager` and `-C <dir>` options are dropped first when git ends up in the
+project folder (each `-C` relative to the previous one, no `~`): `git -C <project> status` is
+`git status`, while git sent to any other folder is refused.
 This is a guard rail, not a sandbox: `pytest` runs test code, for one.
 """
 
+import os
 import shlex
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, NoReturn
 
 from agent_identity import check_agent, run_hook
@@ -24,8 +29,9 @@ ArgsCheck = Callable[[list[str]], str | None]
 
 # Characters bash rewrites after the hook has read the line: quoting ($'...'), brace and
 # glob expansion, variables, command substitution, and backslashes (a backslash-newline joins
-# two lines into one word). A flag could hide behind any of them.
-SHELL_REWRITES = ("$", "`", "{", "}", "*", "?", "[", "\\")
+# two lines into one word), and carriage returns (shlex splits words on them, bash does not).
+# A flag could hide behind any of them.
+SHELL_REWRITES = ("$", "`", "{", "}", "*", "?", "[", "\\", "\r")
 PUNCTUATION = ";&|<>()"
 
 # git options that write files or run other programs (also refused when abbreviated)
@@ -132,10 +138,27 @@ def block(agent: str, reason: str) -> NoReturn:
     sys.exit(2)
 
 
-def check_simple_command(agent: str, words: list[str]) -> None:
+def strip_git_options(words: list[str], cwd: Path, project: Path) -> list[str]:
+    """Drop git's leading `--no-pager` and `-C <dir>` options when git ends up in the project."""
+    rest, folder, moved = words[1:], cwd, False
+    while rest:
+        if rest[0] == "--no-pager":
+            rest = rest[1:]
+        elif rest[0] == "-C" and len(rest) > 1 and not rest[1].startswith("~"):
+            try:  # each -C is relative to the previous one, as git reads them
+                folder = (folder / rest[1]).resolve()
+            except (OSError, ValueError, RuntimeError):
+                return words
+            rest, moved = rest[2:], True
+        else:
+            break
+    return words if moved and folder != project else ["git", *rest]
+
+
+def check_simple_command(agent: str, words: list[str], cwd: Path, project: Path) -> None:
     """Block a simple command unless an allowed rule matches it, arguments included."""
-    if words[0] == "git":  # `git --no-pager diff` is still `git diff`
-        words = ["git", *(word for word in words[1:] if word != "--no-pager")]
+    if words[0] == "git":  # `git --no-pager -C <project> diff` is still `git diff`
+        words = strip_git_options(words, cwd, project)
     refusal = f"'{' '.join(words)}' is not allowed."
     # Longest prefix first, so an exact command wins over a shorter one
     for rule in sorted(RULES[agent], key=lambda rule: -len(rule.prefix)):
@@ -152,6 +175,8 @@ def check(payload: dict[str, Any]) -> None:
     agent = check_agent("agent_bash_guard.py", payload, RULES)
     if agent not in RULES:
         return
+    cwd = Path(payload.get("cwd") or ".").resolve()
+    project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or cwd).resolve()
     command = payload.get("tool_input", {}).get("command", "")
     found = [sign for sign in SHELL_REWRITES if sign in command]
     if found:
@@ -170,7 +195,7 @@ def check(payload: dict[str, Any]) -> None:
             if set(token) & set("<>()"):
                 block(agent, f"'{token}' (redirections and subshells) is not allowed.")
             if words:
-                check_simple_command(agent, words)
+                check_simple_command(agent, words, cwd, project)
             words = []
         else:
             words.append(token)
