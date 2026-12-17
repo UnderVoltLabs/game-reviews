@@ -1,1 +1,1 @@
-# Ce module n'a pas de modèle propre : il compose les services des autres modules.
+# No models yet: this module will hold the ScreenScraper client.

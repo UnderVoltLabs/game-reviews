@@ -1,1 +1,1 @@
-"""Client ScreenScraper (à venir) : recherche de jeux et récupération des jaquettes."""
+"""ScreenScraper client (upcoming): game lookup and cover art retrieval."""

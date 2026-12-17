@@ -5,5 +5,5 @@ from modules.stats import services
 
 
 def summary(request: HttpRequest) -> HttpResponse:
-    """Fragment HTML chargé par HTMX sur la page d'accueil."""
+    """Render the stats fragment loaded by HTMX on the home page."""
     return render(request, "stats/_summary.html", {"stats": services.summary()})

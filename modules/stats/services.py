@@ -1,4 +1,4 @@
-"""Statistiques calculées à partir du module reviews."""
+"""Statistics computed through the reviews module."""
 
 from dataclasses import dataclass
 
@@ -12,6 +12,7 @@ class StatsSummary:
 
 
 def summary() -> StatsSummary:
+    """Return the review count and average score."""
     return StatsSummary(
         review_count=reviews_services.count_reviews(),
         average_score=reviews_services.average_score(),

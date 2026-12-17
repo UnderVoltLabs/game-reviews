@@ -1,11 +1,11 @@
-/* Source Tailwind v4 d'Undervolt Review. Tokens et composants issus de DESIGN.md. */
+/* Tailwind v4 source for Undervolt Review. Tokens and components come from DESIGN.md. */
 @import "tailwindcss";
 
 @source "../templates";
 @source "../modules";
 
 @theme {
-  /* Couleurs (froides uniquement) */
+  /* Colors (cold only) */
   --color-bg: #000308;
   --color-panel: #02070d;
   --color-slot: #061420;
@@ -18,11 +18,11 @@
   --color-blue: #1e90ff;
   --color-ice: #8fb7ff;
 
-  /* Typo : Michroma pour les titres, Barlow pour le texte */
+  /* Type: Michroma for headings, Barlow for text */
   --font-display: "Michroma", ui-sans-serif, sans-serif;
   --font-body: "Barlow", ui-sans-serif, system-ui, sans-serif;
 
-  /* Aucun arrondi, sauf le disque de note */
+  /* No rounded corners, except the score disc */
   --radius-*: initial;
   --radius-disc: 9999px;
 
@@ -40,7 +40,7 @@
 
   body {
     min-height: 100vh;
-    /* Grille HUD très discrète */
+    /* Very subtle HUD grid */
     background-image:
       linear-gradient(to right, rgb(28 110 140 / 0.08) 1px, transparent 1px),
       linear-gradient(to bottom, rgb(28 110 140 / 0.08) 1px, transparent 1px);
@@ -61,7 +61,7 @@
 }
 
 @layer components {
-  /* Titre lumineux : blanc, halo cyan puis bleu, léger bourdonnement */
+  /* Glowing title: white, cyan then blue halo, slight hum */
   .glow-title {
     font-family: var(--font-display);
     letter-spacing: 0.06em;
@@ -78,7 +78,7 @@
     font-size: clamp(2.25rem, 7vw + 0.5rem, 6rem);
   }
 
-  /* Onglets texte : l'actif est souligné et lumineux */
+  /* Text tabs: the active one is underlined and glowing */
   .tab {
     font-family: var(--font-display);
     font-size: 0.75rem;
@@ -98,7 +98,7 @@
     text-shadow: 0 0 8px rgb(77 243 255 / 0.6);
   }
 
-  /* Panneau à coins coupés (45°, 18px) : le fond fait office de contour, ::before remplit */
+  /* Cut-corner panel (45°, 18px): the background acts as the border, ::before fills it */
   .panel {
     --cut: 18px;
     position: relative;
@@ -135,7 +135,7 @@
     background-color: var(--color-cyan);
   }
 
-  /* Bouton principal : cyan plein, coins coupés 12px */
+  /* Primary button: solid cyan, 12px cut corners */
   .btn-primary {
     --cut: 12px;
     display: inline-block;
@@ -161,7 +161,7 @@
     background-color: var(--color-text);
   }
 
-  /* Disque de note : anneau cyan rempli selon --score (sur 10), chiffre au centre */
+  /* Score disc: cyan ring filled by --score (out of 10), number in the center */
   .score-disc {
     position: relative;
     display: grid;

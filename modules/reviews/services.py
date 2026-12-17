@@ -1,4 +1,4 @@
-"""API publique du module reviews. Les autres modules passent par ici, jamais par models.py."""
+"""Public API of the reviews module. Other modules go through here, never through models.py."""
 
 from dataclasses import dataclass
 from datetime import date
@@ -13,9 +13,8 @@ from modules.reviews.models import Review
 def create_review(
     *, game_id: int, score: int, body: str, published_on: date | None = None
 ) -> Review:
-    """Crée une review. Lève GameNotFoundError si le jeu n'existe pas, ValidationError si la
-    note sort de 0-10."""
-    games_services.get_game(game_id)  # existence du jeu vérifiée via le module games
+    """Validate and save a review; raise GameNotFoundError or ValidationError."""
+    games_services.get_game(game_id)  # game existence checked through the games module
     review = Review(
         game_id=game_id,
         score=score,
@@ -29,7 +28,7 @@ def create_review(
 
 @dataclass(frozen=True, slots=True)
 class ReviewCard:
-    """Données d'une fiche de review sur la page d'accueil."""
+    """Data for one review card on the home page."""
 
     game_title: str
     platform: str
@@ -40,10 +39,12 @@ class ReviewCard:
 
 
 def latest_reviews(*, limit: int = 10) -> QuerySet[Review]:
+    """Return the most recent reviews."""
     return Review.objects.all()[:limit]
 
 
 def latest_review_cards(*, limit: int = 10) -> list[ReviewCard]:
+    """Return the most recent reviews as home page cards."""
     reviews = list(latest_reviews(limit=limit))
     games = games_services.get_game_summaries(review.game_id for review in reviews)
     return [
@@ -60,9 +61,11 @@ def latest_review_cards(*, limit: int = 10) -> list[ReviewCard]:
 
 
 def average_score() -> float | None:
+    """Return the average score, or None when there are no reviews."""
     value = Review.objects.aggregate(avg=Avg("score"))["avg"]
     return float(value) if value is not None else None
 
 
 def count_reviews() -> int:
+    """Return the number of reviews."""
     return Review.objects.count()

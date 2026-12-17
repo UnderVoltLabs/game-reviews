@@ -1,1 +1,1 @@
-# Pas encore de vue publique : les jeux sont affichés par le module reviews.
+# No public views yet: games are displayed by the reviews module.

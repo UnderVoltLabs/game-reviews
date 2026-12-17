@@ -5,4 +5,5 @@ from modules.reviews import services
 
 
 def home(request: HttpRequest) -> HttpResponse:
+    """Render the home page with the latest reviews."""
     return render(request, "reviews/index.html", {"cards": services.latest_review_cards()})

@@ -8,7 +8,7 @@ MAX_SCORE = 10
 
 
 class Review(models.Model):
-    # Référence par chaîne : le module reviews n'importe pas les modèles de games.
+    # String reference: the reviews module never imports the games models.
     game = models.ForeignKey(
         "games.Game",
         on_delete=models.CASCADE,
@@ -32,4 +32,5 @@ class Review(models.Model):
         ]
 
     def __str__(self) -> str:
+        """Return the review id and score."""
         return f"Review #{self.pk} - {self.score}/10"

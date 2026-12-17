@@ -1,4 +1,4 @@
-"""Réglages Django d'Undervolt Review, tous lus depuis les variables d'environnement."""
+"""Django settings for Undervolt Review, all read from environment variables."""
 
 import os
 from pathlib import Path
@@ -7,21 +7,22 @@ import dj_database_url
 import django_stubs_ext
 from django.core.exceptions import ImproperlyConfigured
 
-# Rend les classes Django génériques (ModelAdmin[Game], QuerySet[Review]...) à l'exécution.
+# Makes Django classes generic at runtime (ModelAdmin[Game], QuerySet[Review]...).
 django_stubs_ext.monkeypatch()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 def env_str(name: str, default: str | None = None) -> str:
-    """Lit une variable obligatoire (ou avec valeur par défaut)."""
+    """Read a required environment variable, or its default."""
     value = os.environ.get(name, default)
     if value is None or value == "":
-        raise ImproperlyConfigured(f"La variable d'environnement {name} est obligatoire.")
+        raise ImproperlyConfigured(f"The {name} environment variable is required.")
     return value
 
 
 def env_bool(name: str, *, default: bool = False) -> bool:
+    """Read a boolean environment variable (1, true, yes, on)."""
     value = os.environ.get(name)
     if value is None:
         return default
@@ -29,6 +30,7 @@ def env_bool(name: str, *, default: bool = False) -> bool:
 
 
 def env_list(name: str, default: str = "") -> list[str]:
+    """Read a comma-separated environment variable as a list."""
     return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
 
 
@@ -110,7 +112,7 @@ STORAGES = {
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
-# Tailwind v4 (binaire autonome) : source hors de STATICFILES_DIRS, sortie dans static/css/.
+# Tailwind v4 (standalone binary): source outside STATICFILES_DIRS, output in static/css/.
 TAILWIND_CLI_SRC_CSS = "frontend/tailwind.css"
 TAILWIND_CLI_DIST_CSS = "css/tailwind.css"
 

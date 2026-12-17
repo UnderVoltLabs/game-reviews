@@ -1,7 +1,7 @@
-"""Réglages des tests : valeurs par défaut pour lancer `pytest` sans .env.
+"""Test settings: defaults so that `pytest` runs without a .env file.
 
-La base reste PostgreSQL (celle de `docker compose up -d db`) ; DATABASE_URL la surcharge si
-elle est définie.
+The database is still PostgreSQL (from `docker compose up -d db`); DATABASE_URL overrides it
+when set.
 """
 
 import os
@@ -16,5 +16,5 @@ STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
-# WhiteNoise sert les fichiers collectés (staticfiles/), inutile et absent en test.
+# WhiteNoise serves collected files (staticfiles/), which do not exist in tests.
 MIDDLEWARE = [m for m in MIDDLEWARE if not m.startswith("whitenoise.")]  # noqa: F405

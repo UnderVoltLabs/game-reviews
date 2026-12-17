@@ -12,4 +12,5 @@ class Game(models.Model):
         verbose_name_plural = "jeux"
 
     def __str__(self) -> str:
+        """Return the title and platform."""
         return f"{self.title} ({self.platform})"

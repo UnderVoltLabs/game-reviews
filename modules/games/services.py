@@ -1,4 +1,4 @@
-"""API publique du module games. Les autres modules passent par ici, jamais par models.py."""
+"""Public API of the games module. Other modules go through here, never through models.py."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -10,7 +10,7 @@ from modules.games.models import Game
 
 @dataclass(frozen=True, slots=True)
 class GameSummary:
-    """Vue en lecture seule d'un jeu, exposée aux autres modules."""
+    """Read-only view of a game, exposed to other modules."""
 
     id: int
     title: str
@@ -19,10 +19,11 @@ class GameSummary:
 
 
 class GameNotFoundError(Exception):
-    """Aucun jeu ne correspond à l'identifiant demandé."""
+    """No game matches the requested id."""
 
 
 def create_game(*, title: str, platform: str) -> Game:
+    """Validate and save a new game."""
     game = Game(title=title, platform=platform)
     game.full_clean()
     game.save()
@@ -30,6 +31,7 @@ def create_game(*, title: str, platform: str) -> Game:
 
 
 def get_game(game_id: int) -> Game:
+    """Return a game, or raise GameNotFoundError."""
     try:
         return Game.objects.get(pk=game_id)
     except Game.DoesNotExist as exc:
@@ -37,10 +39,12 @@ def get_game(game_id: int) -> Game:
 
 
 def list_games() -> QuerySet[Game]:
+    """Return all games, ordered by title."""
     return Game.objects.all()
 
 
 def get_game_summaries(game_ids: Iterable[int]) -> dict[int, GameSummary]:
+    """Return read-only summaries of the given games, keyed by id."""
     return {
         game.pk: GameSummary(
             id=game.pk,

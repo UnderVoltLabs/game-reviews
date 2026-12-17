@@ -58,7 +58,7 @@ Templates live in the root `templates/` directory (not inside apps), all extendi
 
 - Everything is read from the environment (`env_str`, `env_bool`, `env_list` in `config/settings.py`); `SECRET_KEY` and `DATABASE_URL` (dj-database-url format) are required.
 - `django_stubs_ext.monkeypatch()` is called at the top of settings: it is what allows `admin.ModelAdmin[Game]` or `QuerySet[Review]` at runtime.
-- Typing is enforced: mypy with `disallow_untyped_defs` (tests included), ruff with the `ANN` rules (except in `tests/`). Migrations are excluded from ruff and mypy.
+- Typing is enforced: mypy with `disallow_untyped_defs` (tests included), ruff with the `ANN` rules (except in `tests/`) and `D102`/`D103`/`D105`/`D200`, which enforce the one-line docstring rule. Migrations are excluded from ruff and mypy.
 
 ## Front-end
 

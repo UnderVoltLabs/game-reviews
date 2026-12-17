@@ -10,6 +10,7 @@ from modules.reviews import services as reviews_services
 
 @pytest.mark.django_db
 def test_create_review() -> None:
+    """A review is created for an existing game."""
     game = games_services.create_game(title="Neon Drift", platform="PC")
 
     review = reviews_services.create_review(
@@ -28,6 +29,7 @@ def test_create_review() -> None:
 
 @pytest.mark.django_db
 def test_create_review_rejects_score_above_10() -> None:
+    """A score above 10 is rejected and nothing is saved."""
     game = games_services.create_game(title="Neon Drift", platform="PC")
 
     with pytest.raises(ValidationError):
@@ -38,6 +40,7 @@ def test_create_review_rejects_score_above_10() -> None:
 
 @pytest.mark.django_db
 def test_home_lists_latest_reviews(client: Client) -> None:
+    """The home page shows the latest reviews."""
     game = games_services.create_game(title="Neon Drift", platform="PC")
     reviews_services.create_review(game_id=game.pk, score=8, body="Superbe.")
 

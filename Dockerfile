@@ -11,13 +11,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Dépendances d'abord (couche mise en cache tant que uv.lock ne change pas)
+# Dependencies first (layer cached as long as uv.lock does not change)
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY . .
 
-# CSS Tailwind + fichiers statiques. Variables factices limitées à cette étape de build.
+# Tailwind CSS + static files. Dummy variables scoped to this build step only.
 RUN SECRET_KEY=build-only DATABASE_URL=sqlite:///:memory: \
     sh -c "python manage.py tailwind build && python manage.py collectstatic --noinput"
 

@@ -1,7 +1,7 @@
 [project]
 name = "undervolt-review"
 version = "0.1.0"
-description = "Undervolt Review - reviews de jeux vidéo"
+description = "Undervolt Review - video game reviews"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
@@ -33,7 +33,8 @@ line-length = 100
 extend-exclude = ["**/migrations/*"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "DJ", "ANN"]
+# D102/D103/D105: every method and function has a docstring; D200: kept on one line.
+select = ["E", "F", "I", "UP", "B", "DJ", "ANN", "D102", "D103", "D105", "D200"]
 ignore = ["ANN401"]
 
 [tool.ruff.lint.per-file-ignores]

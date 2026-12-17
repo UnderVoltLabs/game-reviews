@@ -1,1 +1,1 @@
-# Pas de vue pour l'instant : ce module accueillera le client ScreenScraper.
+# No views yet: this module will hold the ScreenScraper client.
