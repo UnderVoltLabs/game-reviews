@@ -1,0 +1,69 @@
+{% load static %}{% comment %}
+Home scene: a processor seen from above. The traces leave the side pins (centers at 48 + 24k px
+from the top of the chip body, see .chip-pins in frontend/tailwind.css) and run to the page edges.
+Each side SVG is 600x312 px, the chip body's minimum height, pinned to its top (so the traces
+stay on their pins if the body grows) and cropped by its column; on very
+wide screens the outer trace ends show their pads.
+{% endcomment %}
+<section class="scene mb-20" aria-labelledby="titre-site">
+  <div class="scene-side scene-side-left" aria-hidden="true">
+    <svg width="600" height="312" viewBox="0 0 600 312" focusable="false">
+      <g class="scene-traces">
+        <path d="M600 72H470L420 22H0"/>
+        <path d="M600 120H520L490 90H180"/>
+        <path d="M0 216H352L400 168H600"/>
+        <path d="M600 216H540L500 256H260"/>
+        <path d="M600 264H560L520 304H0"/>
+      </g>
+      <g class="scene-pads">
+        <rect x="177" y="87" width="6" height="6"/>
+        <rect x="257" y="253" width="6" height="6"/>
+        <rect x="0" y="19" width="6" height="6"/>
+        <rect x="0" y="213" width="6" height="6"/>
+        <rect x="0" y="301" width="6" height="6"/>
+      </g>
+      <path class="trace-pulse" pathLength="1000" d="M0 216H352L400 168H600"/>
+    </svg>
+  </div>
+
+  <div class="chip">
+    <span class="chip-pins chip-pins-top" aria-hidden="true"></span>
+    <span class="chip-pins chip-pins-bottom" aria-hidden="true"></span>
+    <span class="chip-pins chip-pins-left" aria-hidden="true"></span>
+    <span class="chip-pins chip-pins-right" aria-hidden="true"></span>
+    <div class="chip-body">
+      {# Silkscreen: part number top right, stats along the bottom (loaded by htmx) #}
+      <p class="chip-marks chip-marks-top label" aria-hidden="true"><span>UVR-10</span></p>
+      <div class="chip-core">
+        <img src="{% static 'img/logo.png' %}" alt="" width="96" height="96" class="chip-logo">
+        <div>
+          <h1 id="titre-site" class="glow-title chip-title" data-text="Undervolt Review">Undervolt Review</h1>
+          <p class="mt-4 text-text-soft">Des jeux testés à pleine charge, notés sur 10.</p>
+        </div>
+      </div>
+      <div class="chip-marks label" hx-get="{% url 'stats:summary' %}" hx-trigger="load" hx-swap="innerHTML">
+        <span>Mise sous tension…</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="scene-side scene-side-right" aria-hidden="true">
+    <svg width="600" height="312" viewBox="0 0 600 312" focusable="false">
+      <g class="scene-traces">
+        <path d="M0 48H90L130 8H600"/>
+        <path d="M0 120H200"/>
+        <path d="M600 144H300L252 96H0"/>
+        <path d="M0 192H140L190 242H420"/>
+        <path d="M0 240H80L120 280H600"/>
+      </g>
+      <g class="scene-pads">
+        <rect x="197" y="117" width="6" height="6"/>
+        <rect x="417" y="239" width="6" height="6"/>
+        <rect x="594" y="5" width="6" height="6"/>
+        <rect x="594" y="141" width="6" height="6"/>
+        <rect x="594" y="277" width="6" height="6"/>
+      </g>
+      <path class="trace-pulse trace-pulse-late" pathLength="1000" d="M600 144H300L252 96H0"/>
+    </svg>
+  </div>
+</section>

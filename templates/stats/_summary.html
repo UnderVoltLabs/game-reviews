@@ -1,10 +1,5 @@
-<dl class="flex gap-8 text-left">
-  <div>
-    <dt class="label">Reviews</dt>
-    <dd class="font-display text-xl">{{ stats.review_count }}</dd>
-  </div>
-  <div>
-    <dt class="label">Note moyenne</dt>
-    <dd class="font-display text-xl">{% if stats.average_score is not None %}{{ stats.average_score|floatformat:1 }}/10{% else %}-{% endif %}</dd>
-  </div>
-</dl>
+{% comment %}Silkscreen marks on the home chip. No review: nothing, the empty state below says it.{% endcomment %}
+{% if stats.review_count %}
+  <span>{{ stats.review_count }} review{{ stats.review_count|pluralize }}</span>
+  <span>Note moyenne {{ stats.average_score|floatformat:1 }} sur 10</span>
+{% endif %}
