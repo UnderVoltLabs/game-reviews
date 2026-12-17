@@ -7,7 +7,8 @@ means read-only). The design agent is the only agent that may write its own file
 (DESIGN_OWNED), so any other agent is blocked there, and it may only write markup, style,
 docs and image files (DESIGN_EXTENSIONS): no Python it could then run through pytest.
 Only Edit, Write and NotebookEdit go through this hook: Bash writes are not seen here.
-The main session is not checked; any agent whose definition cannot be resolved is blocked.
+A plain main session (no `--agent`) is not checked; any agent whose definition cannot be
+resolved is blocked.
 """
 
 import os
@@ -15,7 +16,7 @@ import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
-from agent_identity import UNRESOLVED, resolve_agent, run_hook, unresolved_reason
+from agent_identity import check_agent, run_hook
 
 DESIGN = "design"
 # A path ending in "/" is a folder: everything under it matches
@@ -56,11 +57,9 @@ def matches(relative: str, patterns: tuple[str, ...]) -> bool:
 
 def check(payload: dict[str, Any]) -> None:
     """Block a file change made by an agent outside the files it may change."""
-    agent = resolve_agent(payload, SCOPES)
+    agent = check_agent("agent_file_scope.py", payload, SCOPES)
     if agent is None:
         return
-    if agent == UNRESOLVED:
-        block(unresolved_reason(payload))
     tool_input = payload.get("tool_input", {})
     file_path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
     project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or ".").resolve()

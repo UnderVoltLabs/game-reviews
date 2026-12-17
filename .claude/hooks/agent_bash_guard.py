@@ -5,8 +5,8 @@ agent-team teammates alike (a teammate named `security-audit` is still the secur
 For each agent named in RULES, every simple command of the line must start
 with one of that agent's allowed prefixes, word for word, and what follows the prefix must pass
 the rule's argument check (an allowlist, so abbreviated or unknown flags are refused); anything
-else is blocked with exit code 2. Other agents and the main session are not checked, except
-that any agent whose definition cannot be resolved is blocked.
+else is blocked with exit code 2. Other agents and a plain main session (no `--agent`) are not
+checked, except that any agent whose definition cannot be resolved is blocked.
 This is a guard rail, not a sandbox: `pytest` runs test code, for one.
 """
 
@@ -16,7 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, NoReturn
 
-from agent_identity import UNRESOLVED, resolve_agent, run_hook, unresolved_reason
+from agent_identity import check_agent, run_hook
 
 Prefix = tuple[str, ...]
 # Returns why the words after the prefix are refused, or None when they are fine
@@ -148,11 +148,7 @@ def check_simple_command(agent: str, words: list[str]) -> None:
 
 def check(payload: dict[str, Any]) -> None:
     """Check every simple command of a Bash call made by a restricted agent."""
-    agent = resolve_agent(payload, RULES)
-    if agent == UNRESOLVED:
-        reason = unresolved_reason(payload)
-        print(f"Blocked by .claude/hooks/agent_bash_guard.py: {reason}", file=sys.stderr)
-        sys.exit(2)
+    agent = check_agent("agent_bash_guard.py", payload, RULES)
     if agent not in RULES:
         return
     command = payload.get("tool_input", {}).get("command", "")
