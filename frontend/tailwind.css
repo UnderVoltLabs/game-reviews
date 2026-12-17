@@ -208,6 +208,16 @@
   .panel:focus-within {
     background-color: var(--color-cyan);
   }
+  /* A focusable panel (a.panel): clip-path would cut the global outline, so the focus ring is
+     drawn inside instead: the cyan border grows to 3px. The halo comes from the .glow-frame
+     wrapper (:focus-within). */
+  .panel:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+  .panel:focus-visible::before {
+    inset: 3px;
+  }
 
   /* Glow frame: wraps a clipped element (.panel, .btn-primary) so its halo follows the cut
      corners; clip-path would cut a glow set on the element itself */
@@ -316,6 +326,104 @@
 
   .image-slot {
     background-color: var(--color-slot);
+  }
+
+  /* Page heading: fluid, for the h1 of full pages */
+  .page-title {
+    font-size: clamp(1.5rem, 3vw + 0.8rem, 2.5rem);
+    line-height: 1.2;
+  }
+
+  /* Text link: cyan, underlined (links are an allowed use of the neon) */
+  .link {
+    color: var(--color-cyan);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-thickness: 1px;
+    transition: color 150ms linear;
+  }
+  .link:hover {
+    color: var(--color-text);
+  }
+
+  /* Platform chart: the script reads these custom properties from the canvas, so they hold
+     literal colours (not var() chains). Bars cyan, grid on the trace colour family, ticks soft. */
+  .platform-chart {
+    position: relative;
+    width: 100%;
+  }
+  .platform-chart canvas {
+    display: block;
+    width: 100%;
+    --chart-bar: #4df3ff;
+    --chart-grid: #0b2a3a;
+    --chart-text: #a9d8e6;
+    --chart-font: "Share Tech Mono", ui-monospace, monospace;
+  }
+
+  /* Table fallback of the chart: silkscreen header, hairline rows */
+  .platform-table {
+    width: 100%;
+    min-width: 20rem;
+    border-collapse: collapse;
+    text-align: left;
+  }
+  .platform-table caption {
+    padding-bottom: 0.75rem;
+    text-align: left;
+  }
+  .platform-table th,
+  .platform-table td {
+    padding: 0.75rem 1rem 0.75rem 0;
+    border-bottom: 1px solid var(--color-line-dim);
+    color: var(--color-text-soft);
+  }
+  .platform-table thead th {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 400;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .platform-table tbody th {
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  /* Filter form: square fields on the bg, trace-coloured outline (3.5:1 on panel), cyan
+     outline on hover and focus. Widgets come from Python without classes, so style by tag. */
+  .filter-form select,
+  .filter-form input {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    font-family: var(--font-body);
+    font-size: 1rem;
+    color: var(--color-text);
+    background-color: var(--color-bg);
+    border: 1px solid var(--color-line-idle);
+    border-radius: 0;
+    color-scheme: dark; /* native select popup and number spinners stay dark */
+    transition: border-color 150ms linear;
+  }
+  .filter-form select {
+    appearance: none;
+    padding-right: 2.25rem;
+    /* Square chevron drawn in cyan */
+    background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1L6 6L11 1' fill='none' stroke='%234DF3FF' stroke-width='1.5'/></svg>");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+  }
+  .filter-form select:hover,
+  .filter-form input:hover,
+  .filter-form select:focus,
+  .filter-form input:focus {
+    border-color: var(--color-cyan);
+  }
+  .filter-form option {
+    background-color: var(--color-bg);
+    color: var(--color-text);
   }
 
   /* Undervolted covers: dimmed at rest, full power on hover or focus of their panel.

@@ -1,0 +1,20 @@
+<li class="glow-frame">
+  <article class="panel flex h-full flex-col gap-4 p-4">
+    <div class="image-slot aspect-[3/4] w-full overflow-hidden">
+      {% if card.image_url %}
+        <img src="{{ card.image_url }}" alt="Jaquette de {{ card.game_title }}" class="h-full w-full object-cover" loading="lazy">
+      {% endif %}
+    </div>
+    <div class="flex items-start justify-between gap-4">
+      <div>
+        <h3 class="text-[17px] leading-snug">{{ card.game_title }}</h3>
+        <p class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+          <span class="label">{{ card.platform }}</span>
+          <time class="label" datetime="{{ card.published_on|date:'Y-m-d' }}">{{ card.published_on|date:"j F Y" }}</time>
+        </p>
+      </div>
+      <div class="score-disc" style="--score: {{ card.score }}" role="img" aria-label="Note : {{ card.score }} sur 10"><span class="score-ring"></span>{{ card.score }}</div>
+    </div>
+    <p class="text-text-soft">{{ card.excerpt }}</p>
+  </article>
+</li>

@@ -6,6 +6,8 @@ from django.urls import URLPattern, URLResolver, include, path
 urlpatterns: list[URLPattern | URLResolver] = [
     path("admin/", admin.site.urls),
     path("stats/", include("modules.stats.urls")),
+    path("filtres/", include("modules.filters.urls")),
+    path("genres/", include("modules.tags.urls")),
     path("", include("modules.reviews.urls")),
 ]
 

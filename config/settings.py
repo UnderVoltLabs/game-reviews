@@ -52,6 +52,8 @@ INSTALLED_APPS = [
     "modules.reviews",
     "modules.catalog",
     "modules.stats",
+    "modules.filters",
+    "modules.tags",
 ]
 
 MIDDLEWARE = [

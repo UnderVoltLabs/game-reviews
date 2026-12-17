@@ -1,0 +1,19 @@
+<form method="get" action="{% url 'filters:results' %}"{% if live %} hx-get="{% url 'filters:results' %}" hx-target="#resultats" hx-push-url="true" hx-trigger="change, submit"{% endif %} class="filter-form grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto] lg:items-end">
+  <div class="flex flex-col gap-2">
+    <label for="{{ form.plateforme.id_for_label }}" class="label">{{ form.plateforme.label }}</label>
+    {{ form.plateforme }}
+  </div>
+  <div class="flex flex-col gap-2">
+    <label for="{{ form.note_min.id_for_label }}" class="label">{{ form.note_min.label }}</label>
+    {{ form.note_min }}
+  </div>
+  <div class="flex flex-col gap-2">
+    <label for="{{ form.note_max.id_for_label }}" class="label">{{ form.note_max.label }}</label>
+    {{ form.note_max }}
+  </div>
+  <div class="flex flex-col gap-2">
+    <label for="{{ form.tri.id_for_label }}" class="label">{{ form.tri.label }}</label>
+    {{ form.tri }}
+  </div>
+  <span class="glow-frame"><button type="submit" class="btn-primary">Filtrer</button></span>
+</form>

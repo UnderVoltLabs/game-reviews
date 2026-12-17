@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section aria-labelledby="filtres">
+  <h1 id="filtres" class="bus-heading page-title mb-8">Trier et filtrer</h1>
+  <div class="glow-frame mb-8">
+    <div class="panel p-6">
+      {% include "filters/_form.html" with live=True %}
+    </div>
+  </div>
+  <div id="resultats" aria-live="polite">
+    {% include "filters/_results.html" %}
+  </div>
+</section>
+{% endblock %}
