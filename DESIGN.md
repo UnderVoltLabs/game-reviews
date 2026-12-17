@@ -8,7 +8,7 @@ colors:
   slot: "#061420"          # emplacements d'images
   line-idle: "#1C6E8C"     # contour des panneaux au repos
   line-dim: "#0B2A3A"      # séparateurs, piste vide des anneaux de note
-  trace: "#0E3A4D"         # pistes de circuit du fond de page
+  trace: "#071C27"         # pistes de circuit du fond de page (assez sombre pour garder 4,5:1 sous le texte `muted`)
   text: "#EFFFFF"          # blanc lumineux
   text-soft: "#A9D8E6"     # texte secondaire
   muted: "#5E8CA6"         # métadonnées
