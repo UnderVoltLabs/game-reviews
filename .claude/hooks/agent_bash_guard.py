@@ -26,8 +26,9 @@ ArgsCheck = Callable[[list[str]], str | None]
 
 # Characters bash rewrites after the hook has read the line: quoting ($'...'), brace and
 # glob expansion, variables, command substitution, and backslashes (a backslash-newline joins
-# two lines into one word). A flag could hide behind any of them.
-SHELL_REWRITES = ("$", "`", "{", "}", "*", "?", "[", "\\")
+# two lines into one word), and carriage returns (shlex splits words on them, bash does not).
+# A flag could hide behind any of them.
+SHELL_REWRITES = ("$", "`", "{", "}", "*", "?", "[", "\\", "\r")
 PUNCTUATION = ";&|<>()"
 
 # git options that write files or run other programs (also refused when abbreviated)
