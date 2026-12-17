@@ -5,6 +5,11 @@ a small Django app with strict module boundaries, typed code, tests, and a
 fully containerized setup. The interface is in French; code, comments and
 commits are in English.
 
+## Goal
+
+A fun side project: the point is to learn **multi-agent** development by
+building a website for the pleasure of it.
+
 ## Stack
 
 | Layer | Tool |
