@@ -1,7 +1,8 @@
-"""PreToolUse hook on Bash: limit the restricted sub-agents to their own list of commands.
+"""PreToolUse hook on Bash: limit the restricted agents to their own list of commands.
 
-Claude Code adds `agent_type` (the agent's name) to the hook input when the tool call comes
-from a sub-agent. For each agent named in RULES, every simple command of the line must start
+The calling agent's definition is found by agent_identity.resolve_agent, for sub-agents and
+agent-team teammates alike (a teammate named `security-audit` is still the security agent).
+For each agent named in RULES, every simple command of the line must start
 with one of that agent's allowed prefixes, word for word, and what follows the prefix must pass
 the rule's argument check (an allowlist, so abbreviated or unknown flags are refused); anything
 else is blocked with exit code 2. Other agents and the main session are not checked.
@@ -14,6 +15,8 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import NoReturn
+
+from agent_identity import UNRESOLVED, resolve_agent, unresolved_reason
 
 Prefix = tuple[str, ...]
 # Returns why the words after the prefix are refused, or None when they are fine
@@ -144,9 +147,13 @@ def check_simple_command(agent: str, words: list[str]) -> None:
 
 
 def main() -> None:
-    """Check every simple command of a Bash call made by a restricted sub-agent."""
+    """Check every simple command of a Bash call made by a restricted agent."""
     payload = json.load(sys.stdin)
-    agent = payload.get("agent_type")
+    agent = resolve_agent(payload)
+    if agent == UNRESOLVED:
+        reason = unresolved_reason(payload)
+        print(f"Blocked by .claude/hooks/agent_bash_guard.py: {reason}", file=sys.stderr)
+        sys.exit(2)
     if agent not in RULES:
         return
     command = payload.get("tool_input", {}).get("command", "")

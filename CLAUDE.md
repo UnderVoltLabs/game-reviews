@@ -13,13 +13,13 @@ Undervolt Review: a personal video game review site. Django 6, PostgreSQL, HTMX 
 - A module never reads another module's models: it goes through that module's services (details under Architecture).
 - Every function has a one-line docstring in English.
 - Code, comments and commit messages in English.
-- Hooks in `.claude/settings.json` (scripts in `.claude/hooks/`) enforce some of these: a push to `main`, from `main` or forced is blocked; every edited `.py` file goes through `ruff format` and `ruff check --fix`; `agent_bash_guard.py` limits the Bash commands (and their arguments) of the `reviewer`, `security`, `tester` and `design` sub-agents; `agent_file_scope.py` keeps each sub-agent's Edit/Write calls inside the files it owns (see Agents).
+- Hooks in `.claude/settings.json` (scripts in `.claude/hooks/`) enforce some of these: a push to `main`, from `main` or forced is blocked; every edited `.py` file goes through `ruff format` and `ruff check --fix`; `agent_bash_guard.py` limits the Bash commands (and their arguments) of the `reviewer`, `security`, `tester` and `design` agents (sub-agents and teammates); `agent_file_scope.py` keeps each agent's Edit/Write calls inside the files it owns (see Agents).
 
 ## Agents
 
 Defined in `.claude/agents/`. Agent teams are enabled (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` in `.claude/settings.json`), so each one can also be spawned as a teammate.
 
-The guard hooks recognize an agent by the `agent_type` field of the hook input. That is confirmed for sub-agents, not for agent-team teammates: check that a teammate's forbidden command is blocked before relying on it. They are guard rails, not a sandbox: `pytest` runs whatever the tests do, and the Bash of agents without a rule (module agents, general-purpose) is not checked.
+The guard hooks recognize an agent through `.claude/hooks/agent_identity.py`. A sub-agent's hook input carries its definition in `agent_type`, but a teammate's carries its teammate name (`security-guard-test`), so the definition is read from the metadata Claude Code writes at spawn (`<session>/subagents/agent-<agent_id>.meta.json`, `spawnedAgentType` for a teammate, `agentType` for a sub-agent). That file is a Claude Code internal: if it cannot be read, every Bash and Edit/Write call of that agent is blocked (fail closed) until `agent_identity.py` is updated. Confirmed for sub-agents and in-process teammates; after a Claude Code upgrade, check that a teammate's `touch x` is still blocked. They are guard rails, not a sandbox: `pytest` runs whatever the tests do, and the Bash of agents without a rule (module agents, general-purpose) is not checked.
 
 - `reviewer`: reviews the branch diff before a PR. Read-only (`git diff`/`log`/`status`/`show`).
 - `security`: read-only audit (SQL injection, XSS, CSRF on HTMX requests, secrets, admin access, image downloads, pip-audit). Its first line is `VERDICT: BLOCK` or `VERDICT: PASS`: on `BLOCK`, no PR is opened or pushed until it answers `PASS`.

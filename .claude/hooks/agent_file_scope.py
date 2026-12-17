@@ -1,9 +1,10 @@
-"""PreToolUse hook on Edit|Write|NotebookEdit: keep each sub-agent inside the files it owns.
+"""PreToolUse hook on Edit|Write|NotebookEdit: keep each agent inside the files it owns.
 
-Claude Code adds `agent_type` (the agent's name) to the hook input when the tool call comes
-from a sub-agent. Agents named in SCOPES may only write inside their scope (an empty scope
+The calling agent's definition is found by agent_identity.resolve_agent, for sub-agents and
+agent-team teammates alike (a teammate named `design-home` is still the design agent).
+Agents named in SCOPES may only write inside their scope (an empty scope
 means read-only). The design agent is the only agent that may write its own files
-(DESIGN_OWNED), so any other sub-agent is blocked there, and it may only write markup, style,
+(DESIGN_OWNED), so any other agent is blocked there, and it may only write markup, style,
 docs and image files (DESIGN_EXTENSIONS): no Python it could then run through pytest.
 Only Edit, Write and NotebookEdit go through this hook: Bash writes are not seen here.
 The main session is not checked.
@@ -14,6 +15,8 @@ import os
 import sys
 from pathlib import Path
 from typing import NoReturn
+
+from agent_identity import UNRESOLVED, resolve_agent, unresolved_reason
 
 DESIGN = "design"
 # A path ending in "/" is a folder: everything under it matches
@@ -53,11 +56,13 @@ def matches(relative: str, patterns: tuple[str, ...]) -> bool:
 
 
 def main() -> None:
-    """Block a file change made by a sub-agent outside the files it may change."""
+    """Block a file change made by an agent outside the files it may change."""
     payload = json.load(sys.stdin)
-    agent = payload.get("agent_type")
-    if not agent:
+    agent = resolve_agent(payload)
+    if agent is None:
         return
+    if agent == UNRESOLVED:
+        block(unresolved_reason(payload))
     tool_input = payload.get("tool_input", {})
     file_path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
     project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or ".").resolve()
