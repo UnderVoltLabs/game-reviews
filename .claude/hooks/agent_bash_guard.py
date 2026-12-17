@@ -1,27 +1,31 @@
-"""PreToolUse hook on Bash: limit the restricted sub-agents to their own list of commands.
+"""PreToolUse hook on Bash: limit the restricted agents to their own list of commands.
 
-Claude Code adds `agent_type` (the agent's name) to the hook input when the tool call comes
-from a sub-agent. For each agent named in RULES, every simple command of the line must start
+The calling agent's definition is found by agent_identity.resolve_agent, for sub-agents and
+agent-team teammates alike (a teammate named `security-audit` is still the security agent).
+For each agent named in RULES, every simple command of the line must start
 with one of that agent's allowed prefixes, word for word, and what follows the prefix must pass
 the rule's argument check (an allowlist, so abbreviated or unknown flags are refused); anything
-else is blocked with exit code 2. Other agents and the main session are not checked.
+else is blocked with exit code 2. Other agents and a plain main session (no `--agent`) are not
+checked, except that any agent whose definition cannot be resolved is blocked.
 This is a guard rail, not a sandbox: `pytest` runs test code, for one.
 """
 
-import json
 import shlex
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import NoReturn
+from typing import Any, NoReturn
+
+from agent_identity import check_agent, run_hook
 
 Prefix = tuple[str, ...]
 # Returns why the words after the prefix are refused, or None when they are fine
 ArgsCheck = Callable[[list[str]], str | None]
 
 # Characters bash rewrites after the hook has read the line: quoting ($'...'), brace and
-# glob expansion, variables, command substitution. A flag could hide behind any of them.
-SHELL_REWRITES = ("$", "`", "{", "}", "*", "?", "[")
+# glob expansion, variables, command substitution, and backslashes (a backslash-newline joins
+# two lines into one word). A flag could hide behind any of them.
+SHELL_REWRITES = ("$", "`", "{", "}", "*", "?", "[", "\\")
 PUNCTUATION = ";&|<>()"
 
 # git options that write files or run other programs (also refused when abbreviated)
@@ -143,10 +147,9 @@ def check_simple_command(agent: str, words: list[str]) -> None:
     block(agent, refusal)
 
 
-def main() -> None:
-    """Check every simple command of a Bash call made by a restricted sub-agent."""
-    payload = json.load(sys.stdin)
-    agent = payload.get("agent_type")
+def check(payload: dict[str, Any]) -> None:
+    """Check every simple command of a Bash call made by a restricted agent."""
+    agent = check_agent("agent_bash_guard.py", payload, RULES)
     if agent not in RULES:
         return
     command = payload.get("tool_input", {}).get("command", "")
@@ -174,4 +177,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    run_hook("agent_bash_guard.py", check)
