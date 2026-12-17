@@ -10,14 +10,13 @@ that any agent whose definition cannot be resolved is blocked.
 This is a guard rail, not a sandbox: `pytest` runs test code, for one.
 """
 
-import json
 import shlex
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import NoReturn
+from typing import Any, NoReturn
 
-from agent_identity import UNRESOLVED, resolve_agent, unresolved_reason
+from agent_identity import UNRESOLVED, resolve_agent, run_hook, unresolved_reason
 
 Prefix = tuple[str, ...]
 # Returns why the words after the prefix are refused, or None when they are fine
@@ -147,10 +146,9 @@ def check_simple_command(agent: str, words: list[str]) -> None:
     block(agent, refusal)
 
 
-def main() -> None:
+def check(payload: dict[str, Any]) -> None:
     """Check every simple command of a Bash call made by a restricted agent."""
-    payload = json.load(sys.stdin)
-    agent = resolve_agent(payload)
+    agent = resolve_agent(payload, RULES)
     if agent == UNRESOLVED:
         reason = unresolved_reason(payload)
         print(f"Blocked by .claude/hooks/agent_bash_guard.py: {reason}", file=sys.stderr)
@@ -182,4 +180,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    run_hook("agent_bash_guard.py", check)

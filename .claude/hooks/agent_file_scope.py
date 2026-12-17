@@ -10,13 +10,12 @@ Only Edit, Write and NotebookEdit go through this hook: Bash writes are not seen
 The main session is not checked; any agent whose definition cannot be resolved is blocked.
 """
 
-import json
 import os
 import sys
 from pathlib import Path
-from typing import NoReturn
+from typing import Any, NoReturn
 
-from agent_identity import UNRESOLVED, resolve_agent, unresolved_reason
+from agent_identity import UNRESOLVED, resolve_agent, run_hook, unresolved_reason
 
 DESIGN = "design"
 # A path ending in "/" is a folder: everything under it matches
@@ -55,10 +54,9 @@ def matches(relative: str, patterns: tuple[str, ...]) -> bool:
     )
 
 
-def main() -> None:
+def check(payload: dict[str, Any]) -> None:
     """Block a file change made by an agent outside the files it may change."""
-    payload = json.load(sys.stdin)
-    agent = resolve_agent(payload)
+    agent = resolve_agent(payload, SCOPES)
     if agent is None:
         return
     if agent == UNRESOLVED:
@@ -85,4 +83,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    run_hook("agent_file_scope.py", check)
