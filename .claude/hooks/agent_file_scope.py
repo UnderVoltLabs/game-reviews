@@ -3,7 +3,10 @@
 Claude Code adds `agent_type` (the agent's name) to the hook input when the tool call comes
 from a sub-agent. Agents named in SCOPES may only write inside their scope (an empty scope
 means read-only). The design agent is the only agent that may write its own files
-(DESIGN_OWNED), so any other sub-agent is blocked there. The main session is not checked.
+(DESIGN_OWNED), so any other sub-agent is blocked there, and it may only write markup, style,
+docs and image files (DESIGN_EXTENSIONS): no Python it could then run through pytest.
+Only Edit, Write and NotebookEdit go through this hook: Bash writes are not seen here.
+The main session is not checked.
 """
 
 import json
@@ -15,6 +18,18 @@ from typing import NoReturn
 DESIGN = "design"
 # A path ending in "/" is a folder: everything under it matches
 DESIGN_OWNED = ("templates/base.html", "frontend/", "static/")
+DESIGN_EXTENSIONS = (
+    ".html",
+    ".css",
+    ".js",
+    ".md",
+    ".svg",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".ico",
+)
 SCOPES: dict[str, tuple[str, ...]] = {
     "tester": ("tests/",),
     DESIGN: ("templates/", "frontend/", "static/", "DESIGN.md"),
@@ -55,6 +70,8 @@ def main() -> None:
             block(f"the {agent} agent is read-only.")
         if relative is None or not matches(relative, scope):
             block(f"the {agent} agent may only change {', '.join(scope)} (not {file_path}).")
+        if agent == DESIGN and path.suffix.lower() not in DESIGN_EXTENSIONS:
+            block(f"the design agent may only write {', '.join(DESIGN_EXTENSIONS)} files.")
     elif relative is not None and matches(relative, DESIGN_OWNED):
         block(
             f"{relative} belongs to the design agent: {', '.join(DESIGN_OWNED)} "

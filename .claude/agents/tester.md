@@ -17,16 +17,19 @@ When a test fails because the code under `modules/` is wrong, report it: do not 
 ## Bash: checks only
 
 The hook `.claude/hooks/agent_bash_guard.py` allows only these commands, written exactly this way
-(options after the command, no `uv run` options, no redirections, no `$(...)`):
+(no `uv run` options, no redirections, no `$`, braces or globs):
 
 ```bash
 docker compose up -d db              # PostgreSQL, needed by pytest
-uv run pytest                        # or: uv run pytest tests/test_games.py -x
-uv run ruff check .                  # no --fix
-uv run ruff format --check .         # or --diff; never a plain `ruff format`
-uv run mypy .
+uv run pytest                        # or: uv run pytest tests/test_games.py::test_x -x
+uv run ruff check .                  # paths only, no flag
+uv run ruff format --check .         # or --diff; paths only
+uv run mypy .                        # paths only, no flag
 git diff / git log / git status / git show
 ```
+
+pytest takes test paths under `tests/`, `-k <expression>` and only these flags: `-x`, `-q`, `-v`,
+`-vv`, `-s`, `-l`, `-ra`, `--lf`, `--ff`, `--sw`, `--no-header`, `--tb=short|long|line|no`.
 
 Your own edits in `tests/` are formatted by the `ruff` hook after each Edit or Write.
 

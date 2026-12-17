@@ -11,12 +11,12 @@ You find vulnerabilities and give a verdict. You never modify files.
 ## Read-only
 
 The hook `.claude/hooks/agent_file_scope.py` blocks every file write. The hook
-`.claude/hooks/agent_bash_guard.py` allows only these commands, written exactly this way (no
-redirections, no `$(...)`, no other program):
+`.claude/hooks/agent_bash_guard.py` allows only these commands, the pip-audit line exactly as written
+(no redirections, no `$`, braces or globs, no other program):
 
 ```bash
 git diff / git log / git status / git show
-uv export --format requirements-txt --no-emit-project --quiet | uvx pip-audit --disable-pip -r /dev/stdin
+uv export --frozen --format requirements-txt --no-emit-project --quiet | uvx pip-audit --disable-pip -r /dev/stdin
 ```
 
 Use Read, Grep and Glob for everything else.

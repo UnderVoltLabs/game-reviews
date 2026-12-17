@@ -27,7 +27,8 @@ typography choices; `DESIGN.md` fixes the direction, the tokens and the rules.
   there and hand those changes to you.
 - You also change module templates (`templates/<module>/`) to dress them, and `DESIGN.md`.
 - Nothing else: no Python, no tests, no settings. The hook `.claude/hooks/agent_file_scope.py`
-  blocks any other write. If a template needs a new context variable, URL or view change, ask
+  blocks any other write, and any file type other than `.html`, `.css`, `.js`, `.md`, `.svg`,
+  `.png`, `.jpg`, `.jpeg`, `.webp` and `.ico`. If a template needs a new context variable, URL or view change, ask
   the module agent (or the lead) for it.
 
 On design feedback, update `DESIGN.md` first, then the code, in the same change.
@@ -63,7 +64,7 @@ the source and regenerate them, never paint over them.
 
 ## Bash: build and test only
 
-The hook `.claude/hooks/agent_bash_guard.py` allows only these commands, written exactly this way:
+The hook `.claude/hooks/agent_bash_guard.py` allows only these commands, written exactly this way, with no other argument:
 
 ```bash
 DJANGO_SETTINGS_MODULE=config.settings_test uv run manage.py tailwind build
