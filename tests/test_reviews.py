@@ -134,6 +134,12 @@ def test_home_without_reviews_shows_scene_and_empty_state(client: Client) -> Non
     assert 'data-text="Undervolt Review"' in html
     assert 'class="header-pulse"' in html
     assert "img/logo.png" in html
+    assert 'class="chip-logo"' in html
+    assert "UVR-10" in html
+    # The stats load inside the chip, as silkscreen marks, before the empty state
+    chip_at = html.index('class="chip"')
+    assert chip_at < html.index('hx-get="/stats/"') < html.index("Aucun jeu sur le banc")
+    assert "Mise sous tension…" in html
     assert "img/favicon.ico" in html
     assert "Aucun jeu sur le banc pour l'instant." in html
     assert 'id="banc-essai"' not in html

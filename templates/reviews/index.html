@@ -3,10 +3,6 @@
 {% block content %}
 {% include "reviews/_scene.html" %}
 
-<div class="mb-20 mt-8 flex justify-center text-center" hx-get="{% url 'stats:summary' %}" hx-trigger="load" hx-swap="innerHTML">
-  <p class="text-text-soft">Mise sous tension des statistiques…</p>
-</div>
-
 {% if featured %}
   <section aria-labelledby="banc-essai" class="mb-20">
     <h2 id="banc-essai" class="bus-heading mb-8 text-2xl leading-snug">Sur le banc d'essai</h2>

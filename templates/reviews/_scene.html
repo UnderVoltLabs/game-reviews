@@ -1,10 +1,11 @@
-{% comment %}
+{% load static %}{% comment %}
 Home scene: a processor seen from above. The traces leave the side pins (centers at 48 + 24k px
 from the top of the chip body, see .chip-pins in frontend/tailwind.css) and run to the page edges.
-Each side SVG is 600x312 px, the height of the chip body, and is cropped by its column; on very
+Each side SVG is 600x312 px, the chip body's minimum height, pinned to its top (so the traces
+stay on their pins if the body grows) and cropped by its column; on very
 wide screens the outer trace ends show their pads.
 {% endcomment %}
-<section class="scene" aria-labelledby="titre-site">
+<section class="scene mb-20" aria-labelledby="titre-site">
   <div class="scene-side scene-side-left" aria-hidden="true">
     <svg width="600" height="312" viewBox="0 0 600 312" focusable="false">
       <g class="scene-traces">
@@ -31,8 +32,18 @@ wide screens the outer trace ends show their pads.
     <span class="chip-pins chip-pins-left" aria-hidden="true"></span>
     <span class="chip-pins chip-pins-right" aria-hidden="true"></span>
     <div class="chip-body">
-      <h1 id="titre-site" class="glow-title chip-title" data-text="Undervolt Review">Undervolt Review</h1>
-      <p class="mt-4 text-text-soft">Des jeux testés à pleine charge, notés sur 10.</p>
+      {# Silkscreen: part number top right, stats along the bottom (loaded by htmx) #}
+      <p class="chip-marks chip-marks-top label" aria-hidden="true"><span>UVR-10</span></p>
+      <div class="chip-core">
+        <img src="{% static 'img/logo.png' %}" alt="" width="96" height="96" class="chip-logo">
+        <div>
+          <h1 id="titre-site" class="glow-title chip-title" data-text="Undervolt Review">Undervolt Review</h1>
+          <p class="mt-4 text-text-soft">Des jeux testés à pleine charge, notés sur 10.</p>
+        </div>
+      </div>
+      <div class="chip-marks label" hx-get="{% url 'stats:summary' %}" hx-trigger="load" hx-swap="innerHTML">
+        <span>Mise sous tension…</span>
+      </div>
     </div>
   </div>
 

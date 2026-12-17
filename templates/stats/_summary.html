@@ -1,4 +1,5 @@
-{% comment %}No review: nothing to say here, the empty state below already says it.{% endcomment %}
+{% comment %}Silkscreen marks on the home chip. No review: nothing, the empty state below says it.{% endcomment %}
 {% if stats.review_count %}
-  <p class="text-text-soft">{{ stats.review_count }} review{{ stats.review_count|pluralize }} au compteur, note moyenne {{ stats.average_score|floatformat:1 }} sur 10</p>
+  <span>{{ stats.review_count }} review{{ stats.review_count|pluralize }}</span>
+  <span>Note moyenne {{ stats.average_score|floatformat:1 }} sur 10</span>
 {% endif %}

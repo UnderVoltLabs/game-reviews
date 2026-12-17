@@ -8,8 +8,8 @@ from modules.reviews import services as reviews_services
 
 
 @pytest.mark.django_db
-def test_stats_summary_sentence(client: Client) -> None:
-    """The stats fragment is one sentence with the count and the French-formatted average."""
+def test_stats_summary_marks(client: Client) -> None:
+    """The stats fragment gives the count and the French-formatted average as two marks."""
     game = games_services.create_game(title="Neon Drift", platform="PC")
     for score in (7, 8):
         reviews_services.create_review(
@@ -18,7 +18,8 @@ def test_stats_summary_sentence(client: Client) -> None:
 
     html = client.get("/stats/").content.decode()
 
-    assert "2 reviews au compteur, note moyenne 7,5 sur 10" in html
+    assert "<span>2 reviews</span>" in html
+    assert "<span>Note moyenne 7,5 sur 10</span>" in html
 
 
 @pytest.mark.django_db
