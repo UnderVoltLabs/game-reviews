@@ -57,8 +57,9 @@ DJANGO_SETTINGS_MODULE=config.settings_test uv run manage.py makemigrations
 
 Steps 4 to 7 run the `design`, `tester`, `security` and `reviewer` agents.
 
-- Run each one as a sub-agent (the Agent tool), not as an agent-team teammate: the guard hooks
-  are confirmed for sub-agents only, and `design` gets its skill preloaded only as a sub-agent.
+- Run each one as a sub-agent (the Agent tool), not as an agent-team teammate: the steps run one
+  after the other, so a team adds nothing, and `design` gets its `frontend-design` skill
+  preloaded only as a sub-agent. (The guard hooks cover both since `agent_identity.py`.)
 - Each agent starts without this conversation. Give it the feature in one or two sentences, the
   module(s) and the files changed; give `tester` the plan's list of tests as well.
 - Read its whole report before going on.
