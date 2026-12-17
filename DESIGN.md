@@ -85,7 +85,9 @@ components:
     corner-cut: 18px
   score-disc:
     track: "{colors.line-dim}"
-    fill: "{colors.cyan}"
+    fill: "{colors.cyan}"         # mêlé à line-idle pour les notes basses
+    segments: 10                  # une graduation par point, écart de 3,6°
+    charge: "note / 10"           # règle l'éclat des segments et la force du halo
     rounded: "{rounded.disc}"
   button-primary:
     background: "{colors.cyan}"
@@ -99,14 +101,25 @@ Le site est une carte mère vue de dessus, dans le noir. Les panneaux sont des c
 ## Où va chaque chose
 - **Fond de page** : pistes de circuit imprimé très discrètes (couleur `trace`) : segments droits et coudes à 45°, pastilles carrées aux extrémités. Elles ne s'animent pas et ne passent jamais devant le texte.
 - **Accueil : la puce** : un processeur vu de dessus, au centre. C'est un grand panneau dont le coin coupé en haut à gauche est le repère de la broche 1. Des broches (courts traits cyan) bordent ses quatre côtés. Le titre « Undervolt Review » est gravé sur son capot, en Michroma, blanc avec halo cyan puis bleu. Au chargement, la puce s'allume comme un vrai tube néon (`ignition`) : verre presque éteint, deux ratés à demi-intensité, puis pleine lumière. Ensuite le titre bourdonne (`hum`) : de légères variations, et toutes les 6 s un bref double raté. Des pistes `line-idle` partent des broches vers les bords de la page, avec des coudes à 45°. Deux impulsions de courant (`pulse`) courent le long de deux pistes jusqu'à la puce, une fois celle-ci allumée ; elles partent d'une pastille au bord de leur piste. Sur mobile, la puce prend toute la largeur, garde ses broches en haut et en bas, et les pistes latérales disparaissent.
-- **Statistiques** : une seule phrase sous la puce (« 12 reviews, note moyenne 7,4 sur 10 »), pas de gros chiffres.
+- **Statistiques** : une seule phrase sous la puce (« 12 reviews au compteur, note moyenne 7,4 sur 10 »), pas de gros chiffres.
+- **Titres de section** : branchés sur un bus. Une piste `line-idle` part du bord gauche de la page et finit sur une pastille carrée cyan allumée (halo `glow` proche et moyen), juste avant le titre : le point de connexion.
 - **Fiches de jeu** : panneaux à coins coupés (45°), contour fin `line-idle` qui devient cyan lumineux au survol ou au focus. Jaquette ScreenScraper en grand.
-- **Note** : un **disque lumineux** (anneau cyan rempli selon la note sur 10) avec le chiffre au centre.
-- **Review à la une** : la review la plus récente, dans un grand panneau à coins coupés : jaquette à gauche, texte à droite (une colonne sur mobile). Bouton cyan plein aux coins coupés quand la page de review existera.
+- **Jaquettes sous-voltées** : sur les appareils qui ont un survol, les jaquettes sont un peu éteintes au repos (luminosité 62 %, saturation 55 %) et s'allument en pleine couleur au survol ou au focus de leur panneau. Sur écran tactile, elles restent toujours allumées.
+- **Note = tension** : une **jauge** ronde de 10 segments, un par point, remplis selon la note, avec le chiffre blanc au centre. La note règle aussi la tension : plus elle est haute, plus les segments sont cyan vif et plus le halo `glow` est fort ; une note basse est « sous-voltée », terne et presque sans halo. Le chiffre reste toujours blanc et lisible, sans halo : seul l'anneau rayonne. La lumière ajoute l'information, elle ne la porte pas seule.
+- **Sur le banc d'essai** (review à la une) : la review la plus récente, dans un grand panneau à coins coupés : jaquette à gauche, texte à droite (une colonne sur mobile). Bouton cyan plein aux coins coupés quand la page de review existera.
 - **Filtres** : onglets texte, l'actif souligné et lumineux.
 - **En-tête** : sa bordure basse est une piste. Quand la souris ou le focus clavier entre dans l'en-tête, une impulsion de courant la parcourt de gauche à droite (`header-pulse`, la même que sur les pistes de la scène), puis la piste s'allume en cyan avec son halo `glow` tant qu'on reste dans l'en-tête. Pas de cœur blanc, pas de déploiement, pas de vibration.
 - **Étiquettes** : plateforme, date, pied de page : en `label` (monospace, majuscules, couleur `muted`), chacune séparée, sans point médian.
 - **Néon** : tout ce qui est sous tension brille, fort. Halo `glow` en trois couches (proche, moyen, lointain bleu) sur le titre, l'onglet actif, le disque de note, les impulsions et le contour de focus. La puce est alimentée : son contour cyan rayonne en permanence, et le titre gravé dessus porte en plus l'`aura`. Les panneaux et le bouton s'allument au survol ou au focus : contour cyan et halo qui suit les coins coupés. Les pistes restent éteintes (`line-idle`) : seul le courant brille. Après l'allumage, le halo diffus du titre de la puce respire lentement (`breathe`) ; le cœur blanc du texte ne bouge jamais.
+
+## Voix
+Humour hardware léger : quelques clins d'œil (banc d'essai, mise sous tension, compteur, volts), mais chaque texte reste clair pour quelqu'un qui ne connaît rien au hardware. Un clin d'œil par bloc au plus, et jamais le même deux fois sur un même écran.
+- Accroche : « Des jeux testés à pleine charge, notés sur 10. »
+- Sections : « Sur le banc d'essai » (la plus récente), « Déjà testés » (les suivantes).
+- Statistiques : « 12 reviews au compteur, note moyenne 7,4 sur 10 » ; sans review, rien (le bloc vide le dit déjà).
+- Chargement : « Mise sous tension des statistiques… ». Vide : « Aucun jeu sur le banc pour l'instant. »
+- Pied de page : « Moins de volts, plus d'avis. »
+- Les actions gardent des verbes simples qui disent ce qui se passe (« Écrire une review ») ; les erreurs expliquent le problème et la solution, sans blague.
 
 ## Typo
 Michroma (large, technique) pour le titre, les titres de section et les noms de jeux. Barlow pour le texte. Share Tech Mono pour les étiquettes et métadonnées courtes, toujours en majuscules. Jamais Michroma ni Share Tech Mono pour un paragraphe.

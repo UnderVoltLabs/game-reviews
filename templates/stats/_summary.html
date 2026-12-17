@@ -1,7 +1,4 @@
-<p class="text-text-soft">
-  {% if stats.review_count %}
-    {{ stats.review_count }} review{{ stats.review_count|pluralize }}, note moyenne {{ stats.average_score|floatformat:1 }} sur 10
-  {% else %}
-    Pas encore de review publiée.
-  {% endif %}
-</p>
+{% comment %}No review: nothing to say here, the empty state below already says it.{% endcomment %}
+{% if stats.review_count %}
+  <p class="text-text-soft">{{ stats.review_count }} review{{ stats.review_count|pluralize }} au compteur, note moyenne {{ stats.average_score|floatformat:1 }} sur 10</p>
+{% endif %}

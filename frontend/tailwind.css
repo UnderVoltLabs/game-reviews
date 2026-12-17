@@ -248,9 +248,14 @@
     background-color: var(--color-text);
   }
 
-  /* Score disc: cyan ring filled by --score (out of 10), number in the center */
+  /* Score gauge: 10 segments filled by --score (out of 10), white number in the center.
+     The score is the charge: it sets how bright the filled segments are and how strong the
+     halo is. The halo sits on .score-ring (the mask on its ::before would cut it), behind the
+     number, which never glows. Markup: <div class="score-disc"><span class="score-ring"></span>N</div> */
   .score-disc {
+    --charge: calc(var(--score, 0) / 10);
     position: relative;
+    isolation: isolate;
     display: grid;
     place-items: center;
     flex: none;
@@ -260,17 +265,42 @@
     font-size: 1.125rem;
     color: var(--color-text);
   }
-  .score-disc::before {
+  .score-ring {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    filter: drop-shadow(
+        0 0 4px color-mix(in srgb, var(--color-cyan) calc(var(--charge) * 100%), transparent)
+      )
+      drop-shadow(
+        0 0 calc(16px * var(--charge))
+          color-mix(in srgb, var(--color-cyan) calc(var(--charge) * 75%), transparent)
+      )
+      drop-shadow(
+        0 0 calc(48px * var(--charge))
+          color-mix(in srgb, var(--color-blue) calc(var(--charge) * 65%), transparent)
+      );
+  }
+  .score-ring::before {
     content: "";
     position: absolute;
     inset: 0;
     border-radius: var(--radius-disc);
+    /* Low scores are undervolted: the fill drifts from cyan toward line-idle */
     background: conic-gradient(
-      var(--color-cyan) calc(var(--score, 0) * 10%),
+      color-mix(
+          in oklab,
+          var(--color-cyan) calc(35% + var(--score, 0) * 6.5%),
+          var(--color-line-idle)
+        )
+        calc(var(--score, 0) * 10%),
       var(--color-line-dim) 0
     );
-    mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
-    filter: drop-shadow(var(--glow-near)) drop-shadow(var(--glow-mid)) drop-shadow(var(--glow-far));
+    /* Ring, cut into 10 segments (one per point) with a 3.6deg gap */
+    mask:
+      radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)),
+      repeating-conic-gradient(#000 0 32.4deg, transparent 32.4deg 36deg);
+    mask-composite: intersect;
   }
 
   .score-disc-lg {
@@ -286,6 +316,53 @@
 
   .image-slot {
     background-color: var(--color-slot);
+  }
+
+  /* Undervolted covers: dimmed at rest, full power on hover or focus of their panel.
+     Pointer devices only: on touch screens the covers stay fully lit. */
+  @media (hover: hover) {
+    .glow-frame .image-slot img {
+      filter: brightness(0.62) saturate(0.55);
+      transition: filter 300ms linear;
+    }
+    .glow-frame:hover .image-slot img,
+    .glow-frame:focus-within .image-slot img {
+      filter: none;
+    }
+  }
+
+  /* Section heading plugged into a bus: a trace from the page's left edge ends on a cyan pad
+     just before the title (clipped at the viewport edge by body's overflow-x: clip) */
+  .bus-heading {
+    position: relative;
+    padding-left: 1.25rem;
+  }
+  .bus-heading::before {
+    content: "";
+    position: absolute;
+    right: 100%;
+    top: calc(0.69em - 0.5px); /* centered on the first line; lh version below */
+    width: 100vw;
+    height: 1px;
+    background-color: var(--color-line-idle);
+  }
+  .bus-heading::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: calc(0.69em - 4px);
+    width: 8px;
+    height: 8px;
+    background-color: var(--color-cyan);
+    box-shadow: var(--glow-near), var(--glow-mid);
+  }
+  @supports (top: 1lh) {
+    .bus-heading::before {
+      top: calc(0.5lh - 0.5px);
+    }
+    .bus-heading::after {
+      top: calc(0.5lh - 4px);
+    }
   }
 
   /* Home scene: a processor seen from above, traces running from its side pins to the page

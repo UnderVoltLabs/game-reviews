@@ -4,12 +4,12 @@
 {% include "reviews/_scene.html" %}
 
 <div class="mb-20 mt-8 flex justify-center text-center" hx-get="{% url 'stats:summary' %}" hx-trigger="load" hx-swap="innerHTML">
-  <p class="text-text-soft">Chargement des statistiques…</p>
+  <p class="text-text-soft">Mise sous tension des statistiques…</p>
 </div>
 
 {% if featured %}
-  <section aria-labelledby="a-la-une" class="mb-20">
-    <h2 id="a-la-une" class="mb-8 text-2xl leading-snug">À la une</h2>
+  <section aria-labelledby="banc-essai" class="mb-20">
+    <h2 id="banc-essai" class="bus-heading mb-8 text-2xl leading-snug">Sur le banc d'essai</h2>
     <div class="glow-frame">
       <article class="panel">
         <div class="grid grid-cols-1 gap-8 p-6 md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] md:p-8">
@@ -27,7 +27,7 @@
                   <time class="label" datetime="{{ featured.published_on|date:'Y-m-d' }}">{{ featured.published_on|date:"j F Y" }}</time>
                 </p>
               </div>
-              <div class="score-disc score-disc-lg" style="--score: {{ featured.score }}" role="img" aria-label="Note : {{ featured.score }} sur 10">{{ featured.score }}</div>
+              <div class="score-disc score-disc-lg" style="--score: {{ featured.score }}" role="img" aria-label="Note : {{ featured.score }} sur 10"><span class="score-ring"></span>{{ featured.score }}</div>
             </div>
             <p class="max-w-prose text-text-soft">{{ featured.excerpt }}</p>
           </div>
@@ -37,8 +37,8 @@
   </section>
 
   {% if cards %}
-    <section aria-labelledby="dernieres-reviews">
-      <h2 id="dernieres-reviews" class="mb-8 text-2xl leading-snug">Dernières reviews</h2>
+    <section aria-labelledby="deja-testes">
+      <h2 id="deja-testes" class="bus-heading mb-8 text-2xl leading-snug">Déjà testés</h2>
       <ul class="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
         {% for card in cards %}
           <li class="glow-frame">
@@ -56,7 +56,7 @@
                     <time class="label" datetime="{{ card.published_on|date:'Y-m-d' }}">{{ card.published_on|date:"j F Y" }}</time>
                   </p>
                 </div>
-                <div class="score-disc" style="--score: {{ card.score }}" role="img" aria-label="Note : {{ card.score }} sur 10">{{ card.score }}</div>
+                <div class="score-disc" style="--score: {{ card.score }}" role="img" aria-label="Note : {{ card.score }} sur 10"><span class="score-ring"></span>{{ card.score }}</div>
               </div>
               <p class="text-text-soft">{{ card.excerpt }}</p>
             </article>
@@ -69,7 +69,7 @@
   <div class="glow-frame">
     <div class="panel">
       <div class="flex flex-col items-start gap-4 p-8">
-        <p class="text-text-soft">Aucune review pour l'instant.</p>
+        <p class="text-text-soft">Aucun jeu sur le banc pour l'instant.</p>
         <span class="glow-frame"><a href="{% url 'admin:reviews_review_add' %}" class="btn-primary">Écrire une review</a></span>
       </div>
     </div>

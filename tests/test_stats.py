@@ -18,13 +18,13 @@ def test_stats_summary_sentence(client: Client) -> None:
 
     html = client.get("/stats/").content.decode()
 
-    assert "2 reviews, note moyenne 7,5 sur 10" in html
+    assert "2 reviews au compteur, note moyenne 7,5 sur 10" in html
 
 
 @pytest.mark.django_db
 def test_stats_summary_without_reviews(client: Client) -> None:
-    """With no review, the fragment says so instead of showing an empty average."""
-    html = client.get("/stats/").content.decode()
+    """With no review, the fragment is empty: the home page's empty state already says it."""
+    response = client.get("/stats/")
 
-    assert "Pas encore de review publiée." in html
-    assert "note moyenne" not in html
+    assert response.status_code == 200
+    assert response.content.decode().strip() == ""

@@ -103,8 +103,8 @@ def test_home_shows_featured_review_once(client: Client) -> None:
 
     html = client.get("/").content.decode()
 
-    featured, _, rest = html.partition('id="dernieres-reviews"')
-    assert 'id="a-la-une"' in featured
+    featured, _, rest = html.partition('id="deja-testes"')
+    assert 'id="banc-essai"' in featured
     assert "Nouveau Jeu" in featured
     assert "Nouveau Jeu" not in rest
     assert "Ancien Jeu" in rest
@@ -117,8 +117,8 @@ def test_home_with_a_single_review_has_no_latest_section(client: Client) -> None
 
     html = client.get("/").content.decode()
 
-    assert 'id="a-la-une"' in html
-    assert 'id="dernieres-reviews"' not in html
+    assert 'id="banc-essai"' in html
+    assert 'id="deja-testes"' not in html
 
 
 @pytest.mark.django_db
@@ -133,5 +133,5 @@ def test_home_without_reviews_shows_scene_and_empty_state(client: Client) -> Non
     # The breathing halo copies the title through data-text (.chip-title::after)
     assert 'data-text="Undervolt Review"' in html
     assert 'class="header-pulse"' in html
-    assert "Aucune review pour l'instant." in html
-    assert 'id="a-la-une"' not in html
+    assert "Aucun jeu sur le banc pour l'instant." in html
+    assert 'id="banc-essai"' not in html
