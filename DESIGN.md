@@ -61,6 +61,14 @@ motion:
   ignition:                 # allumage façon tube néon, une seule fois au chargement
     duration: 1.2s
     easing: steps
+  breathe:                  # respiration lente du halo diffus du titre de la puce
+    duration: 2.4s
+    delay: 1.2s
+    easing: ease-in-out
+    range: "opacité du halo 75 à 100 %, moins de 2 inversions par seconde"
+  header-pulse:             # impulsion le long de la bordure de l'en-tête
+    duration: 600ms
+    easing: cubic-bezier(0.7, 0, 0.3, 1)
   hum:                      # bourdonnement, après l'allumage
     duration: 6s
     delay: 1.2s
@@ -96,8 +104,9 @@ Le site est une carte mère vue de dessus, dans le noir. Les panneaux sont des c
 - **Note** : un **disque lumineux** (anneau cyan rempli selon la note sur 10) avec le chiffre au centre.
 - **Review à la une** : la review la plus récente, dans un grand panneau à coins coupés : jaquette à gauche, texte à droite (une colonne sur mobile). Bouton cyan plein aux coins coupés quand la page de review existera.
 - **Filtres** : onglets texte, l'actif souligné et lumineux.
+- **En-tête** : sa bordure basse est une piste. Quand la souris ou le focus clavier entre dans l'en-tête, une impulsion de courant la parcourt de gauche à droite (`header-pulse`, la même que sur les pistes de la scène), puis la piste s'allume en cyan avec son halo `glow` tant qu'on reste dans l'en-tête. Pas de cœur blanc, pas de déploiement, pas de vibration.
 - **Étiquettes** : plateforme, date, pied de page : en `label` (monospace, majuscules, couleur `muted`), chacune séparée, sans point médian.
-- **Néon** : tout ce qui est sous tension brille, fort. Halo `glow` en trois couches (proche, moyen, lointain bleu) sur le titre, l'onglet actif, le disque de note, les impulsions et le contour de focus. La puce est alimentée : son contour cyan rayonne en permanence, et le titre gravé dessus porte en plus l'`aura`. Les panneaux et le bouton s'allument au survol ou au focus : contour cyan et halo qui suit les coins coupés. Les pistes restent éteintes (`line-idle`) : seul le courant brille.
+- **Néon** : tout ce qui est sous tension brille, fort. Halo `glow` en trois couches (proche, moyen, lointain bleu) sur le titre, l'onglet actif, le disque de note, les impulsions et le contour de focus. La puce est alimentée : son contour cyan rayonne en permanence, et le titre gravé dessus porte en plus l'`aura`. Les panneaux et le bouton s'allument au survol ou au focus : contour cyan et halo qui suit les coins coupés. Les pistes restent éteintes (`line-idle`) : seul le courant brille. Après l'allumage, le halo diffus du titre de la puce respire lentement (`breathe`) ; le cœur blanc du texte ne bouge jamais.
 
 ## Typo
 Michroma (large, technique) pour le titre, les titres de section et les noms de jeux. Barlow pour le texte. Share Tech Mono pour les étiquettes et métadonnées courtes, toujours en majuscules. Jamais Michroma ni Share Tech Mono pour un paragraphe.
@@ -108,7 +117,8 @@ Michroma (large, technique) pour le titre, les titres de section et les noms de 
 - Les pistes de circuit restent assez sombres pour ne pas gêner la lecture du texte posé dessus.
 - Scintillement néon : jamais plus de 3 éclats par seconde (WCAG 2.3.1), et les ratés ne descendent pas sous 40 % d'intensité après l'allumage initial.
 - La puce garde une hauteur minimale, pas fixe : le texte agrandi par l'utilisateur ne doit jamais être coupé.
-- `prefers-reduced-motion` : puce allumée d'emblée, impulsions arrêtées près de la puce (visibles), pas de bourdonnement.
+- La respiration (`breathe`) reste lente (moins de 2 inversions par seconde) et ne touche que le halo diffus, jamais le texte ni une grande surface. Aucune vibration rapide, nulle part.
+- `prefers-reduced-motion` : puce allumée d'emblée, impulsions arrêtées près de la puce (visibles), pas de bourdonnement ni de respiration ; la piste de l'en-tête s'allume sans impulsion.
 
 ## Interdits
 - Pas de couleurs chaudes (orange, rose, rouge), pas de retrowave (soleil, montagnes, chrome).

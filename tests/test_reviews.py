@@ -130,5 +130,8 @@ def test_home_without_reviews_shows_scene_and_empty_state(client: Client) -> Non
     assert response.status_code == 200
     assert 'class="chip"' in html
     assert "Undervolt Review" in html
+    # The breathing halo copies the title through data-text (.chip-title::after)
+    assert 'data-text="Undervolt Review"' in html
+    assert 'class="header-pulse"' in html
     assert "Aucune review pour l'instant." in html
     assert 'id="a-la-une"' not in html

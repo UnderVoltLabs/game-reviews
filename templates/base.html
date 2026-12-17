@@ -15,7 +15,9 @@
 <body class="flex min-h-screen flex-col text-text" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
   <a href="#contenu" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:bg-panel focus:px-4 focus:py-2">Aller au contenu</a>
 
-  <header class="border-b border-line-dim">
+  <header class="site-header border-b border-line-dim">
+    <span class="header-trace" aria-hidden="true"></span>
+    <span class="header-pulse" aria-hidden="true"></span>
     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-8">
       <a href="{% url 'reviews:home' %}" class="glow-title text-base sm:text-lg">Undervolt Review</a>
       <nav aria-label="Navigation principale" class="flex gap-8">

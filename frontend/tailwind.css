@@ -38,6 +38,8 @@
   /* Neon: one ignition on load, then the hum; WCAG 2.3.1: never more than 3 flashes a second */
   --animate-ignition: neon-ignition 1.2s linear both;
   --animate-hum: hum 6s linear 1.2s infinite;
+  --animate-breathe: breathe 2.4s ease-in-out 1.2s infinite both;
+  --animate-header-pulse: header-pulse 600ms cubic-bezier(0.7, 0, 0.3, 1) forwards;
 }
 
 @layer base {
@@ -83,6 +85,62 @@
     animation: var(--animate-hum);
   }
 
+  /* Once the chip has ignited, the title's diffuse halo breathes: a copy of the text (hidden
+     from assistive tech, needs data-text) carries an extra far halo and only its opacity moves,
+     so the browser does not repaint the text shadows every frame */
+  .chip-title {
+    position: relative;
+    /* The diffuse layers (far, aura) live on the copy only, so they are not doubled */
+    text-shadow: var(--glow-near), var(--glow-mid);
+  }
+  .chip-title::after {
+    content: attr(data-text) / "";
+    position: absolute;
+    inset: 0;
+    z-index: -1; /* behind the glyphs: the white core is never tinted */
+    color: transparent;
+    text-shadow: var(--glow-far), var(--glow-aura);
+    pointer-events: none;
+    will-change: opacity;
+    animation: var(--animate-breathe);
+  }
+
+  /* Header: its bottom border is a trace. When the pointer or the keyboard focus enters, a
+     current pulse runs along it, then the trace lights up until the pointer or focus leaves */
+  .site-header {
+    position: relative;
+  }
+  .header-trace,
+  .header-pulse {
+    position: absolute;
+    bottom: -1px;
+    pointer-events: none;
+  }
+  .header-trace {
+    left: 0;
+    right: 0;
+    height: 1px;
+    background-color: var(--color-cyan);
+    box-shadow: var(--glow-near), var(--glow-mid), var(--glow-far);
+    opacity: 0;
+    transition: opacity 200ms linear;
+  }
+  .header-pulse {
+    left: -80px;
+    width: 80px;
+    height: 2px;
+    background-color: var(--color-cyan);
+    filter: drop-shadow(var(--glow-near)) drop-shadow(var(--glow-mid)) drop-shadow(var(--glow-far));
+  }
+  .site-header:hover .header-trace,
+  .site-header:focus-within .header-trace {
+    opacity: 1;
+    transition-delay: 450ms; /* lights up once the pulse has gone through */
+  }
+  .site-header:hover .header-pulse,
+  .site-header:focus-within .header-pulse {
+    animation: var(--animate-header-pulse);
+  }
 
   /* Text tabs: the active one is underlined and glowing */
   .tab {
@@ -385,6 +443,36 @@
       min-height: 312px;
       padding-inline: 3rem;
     }
+  }
+}
+
+/* Breathe: slow drift of the chip title's diffuse halo, 4 reversals in 2.4s */
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  22% {
+    opacity: 0.78;
+  }
+  41% {
+    opacity: 0.95;
+  }
+  63% {
+    opacity: 0.75;
+  }
+  81% {
+    opacity: 0.92;
+  }
+}
+
+/* Header pulse: from just off the left edge to past the right edge */
+@keyframes header-pulse {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(100vw + 80px));
   }
 }
 
