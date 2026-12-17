@@ -13,6 +13,7 @@ Undervolt Review: a personal video game review site. Django 6, PostgreSQL, HTMX 
 - A module never reads another module's models: it goes through that module's services (details under Architecture).
 - Every function has a one-line docstring in English.
 - Code, comments and commit messages in English.
+- Hooks in `.claude/settings.json` (scripts in `.claude/hooks/`) enforce some of these: a push to `main`, from `main` or forced is blocked; every edited `.py` file goes through `ruff format` and `ruff check --fix`; the `reviewer` sub-agent can only run `git diff`, `git log`, `git status` and `git show`.
 
 ## Commands
 
