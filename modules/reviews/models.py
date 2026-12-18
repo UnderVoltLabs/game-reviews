@@ -10,7 +10,7 @@ MAX_WEIGHT = 10
 
 
 class Criterion(models.Model):
-    """One rating criterion, shared by every review (gameplay, soundtrack...)."""
+    """One rating criterion, shared by every review (graphics, playability...)."""
 
     name = models.CharField("nom", max_length=60, unique=True)
     slug = models.SlugField("identifiant", max_length=60, unique=True)
