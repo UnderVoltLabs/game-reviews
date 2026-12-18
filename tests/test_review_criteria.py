@@ -721,3 +721,70 @@ def test_admin_criteria_pages_need_a_login(client: Client) -> None:
         response = client.get(path)
         assert response.status_code == 302
         assert response["Location"].startswith("/admin/login/")
+
+
+# top_criteria and the featured review
+
+
+@pytest.mark.django_db
+def test_top_criteria_highest_first_ties_in_criterion_order() -> None:
+    """The 3 best scored criteria come highest first; a tie follows criterion order."""
+    review = reviews_services.create_review(
+        game_id=_game(),
+        scores={
+            "graphismes": 6,
+            "animation": 9,
+            "bande-son": 8,
+            "jouabilite": 9,
+            "duree-de-vie": None,
+            "tenue-dans-le-temps": 4,
+        },
+    )
+
+    top = reviews_services.top_criteria(review_id=review.pk)
+
+    assert [(gauge.slug, gauge.score) for gauge in top] == [
+        ("animation", 9),
+        ("jouabilite", 9),
+        ("bande-son", 8),
+    ]
+
+
+@pytest.mark.django_db
+def test_top_criteria_skips_not_applicable_and_may_be_shorter() -> None:
+    """Not applicable criteria never count; fewer scored criteria give a shorter list."""
+    review = reviews_services.create_review(
+        game_id=_game(), scores={"graphismes": 5, "animation": None}
+    )
+
+    top = reviews_services.top_criteria(review_id=review.pk)
+
+    assert [(gauge.slug, gauge.score) for gauge in top] == [("graphismes", 5)]
+
+
+@pytest.mark.django_db
+def test_home_featured_shows_its_three_best_criteria(client: Client) -> None:
+    """The featured review lists its 3 best criteria; grid cards list none."""
+    reviews_services.create_review(
+        game_id=_game("Ancien"), scores={"graphismes": 10}, published_on=date(2026, 1, 1)
+    )
+    reviews_services.create_review(
+        game_id=_game("Vedette"),
+        scores={"graphismes": 3, "animation": 9, "bande-son": 8, "jouabilite": 7},
+        published_on=date(2026, 6, 1),
+    )
+
+    html = client.get("/").content.decode()
+
+    assert html.count('class="criteria featured-criteria"') == 1
+    assert html.count('<div class="criterion">') == 3
+    assert html.index("Animation") < html.index("Bande-son") < html.index("Jouabilité")
+    assert '<dt class="label">Graphismes</dt>' not in html
+
+
+@pytest.mark.django_db
+def test_home_without_reviews_has_no_featured_criteria(client: Client) -> None:
+    """With no review, the home page renders without a criteria list."""
+    html = client.get("/").content.decode()
+
+    assert "featured-criteria" not in html

@@ -42,6 +42,17 @@
               </div>
               <div class="score-disc score-disc-lg" style="--score: {{ featured.score|unlocalize }}" role="img" aria-label="Note : {{ featured.score|floatformat:"-1" }} sur 10"><span class="score-ring"></span>{{ featured.score|floatformat:"-1" }}</div>
             </div>
+            {% if featured_criteria %}
+              <h4 class="sr-only">Meilleurs critères</h4>
+              <dl class="criteria featured-criteria">
+                {% for criterion in featured_criteria %}
+                  <div class="criterion">
+                    <dt class="label">{{ criterion.name }}</dt>
+                    <dd class="criterion-value"><span class="criterion-gauge" style="--score: {{ criterion.score }}" aria-hidden="true"></span><span class="criterion-score">{{ criterion.score }}<span class="sr-only"> sur 10</span></span></dd>
+                  </div>
+                {% endfor %}
+              </dl>
+            {% endif %}
           </div>
         </div>
       </article>

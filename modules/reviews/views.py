@@ -15,6 +15,7 @@ def home(request: HttpRequest) -> HttpResponse:
         "reviews/index.html",
         {
             "featured": reviews.featured,
+            "featured_criteria": reviews.featured_criteria,
             "cards": reviews.grid,
         },
     )

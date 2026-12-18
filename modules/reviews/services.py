@@ -190,18 +190,37 @@ def platform_scores() -> list[PlatformScore]:
     ]
 
 
+def top_criteria(*, review_id: int, limit: int = 3) -> list[CriterionGauge]:
+    """Return a review's best scored criteria, highest first, ties in criterion order."""
+    rows = (
+        CriterionScore.objects.filter(review_id=review_id, score__isnull=False)
+        .select_related("criterion")
+        .order_by("-score", "criterion__position", "criterion__pk")[:limit]
+    )
+    return [
+        CriterionGauge(name=row.criterion.name, slug=row.criterion.slug, score=row.score)
+        for row in rows
+    ]
+
+
 @dataclass(frozen=True, slots=True)
 class HomeReviews:
-    """Reviews shown on the home page: the featured one, then the grid."""
+    """Reviews shown on the home page: the featured one with its best criteria, then the grid."""
 
     featured: ReviewCard | None
+    featured_criteria: list[CriterionGauge]
     grid: list[ReviewCard]
 
 
 def home_reviews(*, grid_size: int) -> HomeReviews:
-    """Return the most recent review as featured and the next `grid_size` ones as the grid."""
-    cards = latest_review_cards(limit=grid_size + 1)
-    return HomeReviews(featured=cards[0] if cards else None, grid=cards[1:])
+    """Return the most recent review as featured, with its 3 best criteria, then the grid."""
+    reviews = list(latest_reviews(limit=grid_size + 1))
+    cards = _build_cards(reviews)
+    return HomeReviews(
+        featured=cards[0] if cards else None,
+        featured_criteria=top_criteria(review_id=reviews[0].pk) if reviews else [],
+        grid=cards[1:],
+    )
 
 
 def average_score() -> float | None:
