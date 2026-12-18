@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+
+{% block content %}
+<article>
+  {# 1. Hero #}
+  <header class="game-hero panel panel-still mb-12">
+    {% if media.fanart %}
+      <img src="{{ media.fanart.0 }}" alt="" class="game-fanart object-cover" loading="lazy">
+    {% endif %}
+    {% if media.wheel %}
+      <img src="{{ media.wheel.0 }}" alt="Logo de {{ game.title }}" class="game-wheel" loading="lazy">
+    {% endif %}
+    <h1 class="game-title">{{ game.title }}</h1>
+    <p class="label">{{ game.platform }}</p>
+  </header>
+
+  {# 2. Cover and review #}
+  <section aria-labelledby="review-titre" class="game-review mb-12">
+    <h2 id="review-titre" class="bus-heading mb-8 text-2xl leading-snug">Notre review</h2>
+    <div class="game-review-grid">
+      {% if cover_url %}
+        <div class="panel panel-still image-slot self-start">
+        <img src="{{ cover_url }}" alt="Jaquette de {{ game.title }}" class="game-cover" loading="lazy">
+      </div>
+      {% endif %}
+      <div>
+        {% if review %}
+          <div class="mb-6 flex items-center gap-5">
+            <div class="score-disc score-disc-lg" style="--score: {{ review.score }}" role="img" aria-label="Note : {{ review.score }} sur 10"><span class="score-ring"></span>{{ review.score }}</div>
+            <time class="label" datetime="{{ review.published_on|date:'Y-m-d' }}">{{ review.published_on|date:"j F Y" }}</time>
+          </div>
+          <p class="max-w-prose text-text-soft">{{ review_body|linebreaksbr }}</p>
+        {% else %}
+          <p class="text-text-soft">Pas encore de review pour ce jeu.</p>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  {# 3. Fiche #}
+  <section aria-labelledby="fiche-titre" class="mb-12">
+    <h2 id="fiche-titre" class="bus-heading mb-8 text-2xl leading-snug">Fiche</h2>
+    <div class="panel panel-still">
+    <dl class="game-sheet">
+      <div><dt class="label">Plateforme</dt><dd>{{ game.platform }}</dd></div>
+      {% if game.release_date %}<div><dt class="label">Date de sortie</dt><dd><time datetime="{{ game.release_date|date:'Y-m-d' }}">{{ game.release_date|date:"j F Y" }}</time></dd></div>{% endif %}
+      {% if game.publisher %}<div><dt class="label">Éditeur</dt><dd>{{ game.publisher }}</dd></div>{% endif %}
+      {% if game.developer %}<div><dt class="label">Développeur</dt><dd>{{ game.developer }}</dd></div>{% endif %}
+      {% if game.players %}<div><dt class="label">Joueurs</dt><dd>{{ game.players }}</dd></div>{% endif %}
+      {% if game.community_rating is not None %}<div><dt class="label">Note de la communauté</dt><dd>{{ game.community_rating|floatformat:1 }}/10</dd></div>{% endif %}
+      {% if genres %}
+        <div>
+          <dt class="label">Genres</dt>
+          <dd>
+            <ul class="flex flex-wrap gap-x-3 gap-y-1">
+              {% for genre in genres %}<li><a href="{% url 'tags:detail' genre.slug %}" class="label">{{ genre.name }}</a></li>{% endfor %}
+            </ul>
+          </dd>
+        </div>
+      {% endif %}
+    </dl>
+    </div>
+  </section>
+
+  {# 4. Synopsis #}
+  {% if game.synopsis %}
+    <section aria-labelledby="synopsis-titre" class="mb-12">
+      <h2 id="synopsis-titre" class="bus-heading mb-8 text-2xl leading-snug">Synopsis</h2>
+      <p class="max-w-prose text-text-soft">{{ game.synopsis|linebreaksbr }}</p>
+    </section>
+  {% endif %}
+
+  {# 5. Galerie #}
+  {% if media.screenshot or media.title_screen or media.support %}
+    <section aria-labelledby="galerie-titre" class="mb-12">
+      <h2 id="galerie-titre" class="bus-heading mb-8 text-2xl leading-snug">Galerie</h2>
+      <ul class="game-gallery grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+        {% for url in media.screenshot %}
+          <li class="panel panel-still"><img src="{{ url }}" alt="Capture d'écran de {{ game.title }}" class="w-full" loading="lazy"></li>
+        {% endfor %}
+        {% for url in media.title_screen %}
+          <li class="panel panel-still"><img src="{{ url }}" alt="Écran titre de {{ game.title }}" class="w-full" loading="lazy"></li>
+        {% endfor %}
+        {% for url in media.support %}
+          <li class="panel panel-still"><img src="{{ url }}" alt="Support de {{ game.title }}" class="w-full" loading="lazy"></li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  {# 6. Vidéo #}
+  {% if media.video %}
+    <section aria-labelledby="video-titre" class="mb-12">
+      <h2 id="video-titre" class="bus-heading mb-8 text-2xl leading-snug">Vidéo</h2>
+      <div class="panel panel-still">
+        <video controls preload="none" class="game-video w-full">
+          <source src="{{ media.video.0 }}" type="video/mp4">
+          Votre navigateur ne peut pas lire cette vidéo.
+        </video>
+      </div>
+    </section>
+  {% endif %}
+
+  {# 7. Manuel #}
+  {% if media.manual %}
+    <p class="mb-12"><span class="glow-frame"><a href="{{ media.manual.0 }}" class="btn-primary" download rel="noopener">Manuel (PDF)</a></span></p>
+  {% endif %}
+</article>
+{% endblock %}

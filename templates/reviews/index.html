@@ -20,18 +20,24 @@
       <article class="panel">
         <div class="grid grid-cols-1 gap-8 p-6 md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] md:p-8">
           <div class="image-slot aspect-[3/4] w-full overflow-hidden">
-            {% if featured.image_url %}
-              <img src="{{ featured.image_url }}" alt="Jaquette de {{ featured.game_title }}" class="h-full w-full object-cover">
+            {% if featured.box_3d_url or featured.image_url %}
+              <img src="{% firstof featured.box_3d_url featured.image_url %}" alt="Jaquette de {{ featured.game_title }}" class="h-full w-full object-contain">
             {% endif %}
           </div>
           <div class="flex flex-col gap-6">
             <div class="flex items-start justify-between gap-6">
               <div>
-                <h3 class="featured-title">{{ featured.game_title }}</h3>
+                <h3 class="featured-title"><a href="{% url 'reviews:game' featured.game_id %}" class="title-link">{{ featured.game_title }}</a></h3>
                 <p class="mt-2 flex flex-wrap gap-x-6 gap-y-1">
                   <span class="label">{{ featured.platform }}</span>
+                  {% if featured.release_year %}<span class="label">{{ featured.release_year }}</span>{% endif %}
                   <time class="label" datetime="{{ featured.published_on|date:'Y-m-d' }}">{{ featured.published_on|date:"j F Y" }}</time>
                 </p>
+                {% if featured.genres %}
+                  <ul class="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+                    {% for genre in featured.genres %}<li><a href="{% url 'tags:detail' genre.slug %}" class="label">{{ genre.name }}</a></li>{% endfor %}
+                  </ul>
+                {% endif %}
               </div>
               <div class="score-disc score-disc-lg" style="--score: {{ featured.score }}" role="img" aria-label="Note : {{ featured.score }} sur 10"><span class="score-ring"></span>{{ featured.score }}</div>
             </div>

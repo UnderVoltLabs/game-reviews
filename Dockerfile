@@ -22,9 +22,9 @@ RUN SECRET_KEY=build-only DATABASE_URL=sqlite:///:memory: \
     sh -c "python manage.py tailwind build && python manage.py collectstatic --noinput"
 
 RUN useradd --create-home --uid 1000 app \
-    && mkdir -p /app/media \
-    && chown -R app:app /app/media
+    && mkdir -p /app/media /app/var/cache \
+    && chown -R app:app /app/media /app/var
 USER app
 
 EXPOSE 8000
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--access-logfile", "-"]
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--timeout", "180", "--access-logfile", "-"]

@@ -327,6 +327,141 @@
   .image-slot {
     background-color: var(--color-slot);
   }
+  /* Covers (2D or 3D box, any ratio) are contained, never cropped */
+  .image-slot img {
+    object-fit: contain;
+  }
+
+  /* Still panel: a framed panel that is not clickable (image, video, sheet), so it does not
+     light up on hover. Media inside sit 1px in, over the border. */
+  .panel-still:hover,
+  .panel-still:focus-within {
+    background-color: var(--color-line-idle);
+  }
+  .panel-still > img:not(.game-fanart, .game-wheel),
+  .panel-still > video {
+    display: block;
+    width: 100%;
+    padding: 1px;
+  }
+
+  /* Title link inside a card or the featured review: looks like a title, lights up on hover */
+  .title-link {
+    color: inherit;
+    text-decoration: underline transparent 1px;
+    text-underline-offset: 6px;
+    transition: color 150ms linear, text-decoration-color 150ms linear;
+  }
+  .title-link:hover {
+    color: var(--color-cyan);
+    text-decoration-color: var(--color-cyan);
+  }
+
+  /* Genre links are labels that act as links: cyan, underlined */
+  a.label {
+    color: var(--color-cyan);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-thickness: 1px;
+    transition: color 150ms linear;
+  }
+  a.label:hover {
+    color: var(--color-text);
+  }
+
+  /* Game page hero: the fanart is a cold duotone (grey, dimmed, tinted cyan) under a gradient
+     to bg that is 90% opaque behind the text, so the text never sits on a bright area */
+  .game-hero {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    padding: 2rem;
+  }
+  .game-hero:has(.game-fanart) {
+    min-height: clamp(16rem, 38vw, 26rem);
+  }
+  .game-hero > * {
+    position: relative;
+    z-index: 2;
+  }
+  .game-hero > .game-fanart {
+    position: absolute;
+    inset: 1px;
+    z-index: 0;
+    width: calc(100% - 2px);
+    height: calc(100% - 2px);
+    filter: grayscale(1) contrast(1.1) brightness(0.5) sepia(1) hue-rotate(150deg) saturate(2);
+  }
+  .game-hero:has(.game-fanart)::after {
+    content: "";
+    position: absolute;
+    inset: 1px;
+    z-index: 1;
+    background: linear-gradient(
+      to bottom,
+      rgb(0 3 8 / 0.25),
+      rgb(0 3 8 / 0.6) 45%,
+      rgb(0 3 8 / 0.9) 80%
+    );
+    pointer-events: none;
+  }
+  .game-wheel {
+    align-self: flex-start;
+    width: auto;
+    max-width: min(100%, 22rem);
+    max-height: 6rem;
+    object-fit: contain;
+  }
+  .game-title {
+    font-size: clamp(1.5rem, 3.5vw + 0.8rem, 3rem);
+    line-height: 1.15;
+    letter-spacing: 0.04em;
+    text-wrap: balance;
+    text-shadow: var(--glow-near);
+  }
+  .game-hero .label {
+    color: var(--color-text-soft);
+  }
+
+  /* Review block: cover on the left from md, one column on mobile */
+  .game-review-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+  }
+  .game-cover {
+    display: block;
+    width: 100%;
+    max-height: 28rem;
+    object-fit: contain;
+  }
+  @media (width >= 48rem) {
+    .game-review-grid {
+      grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
+    }
+  }
+
+  /* Sheet: label / value pairs in a grid, inside a panel */
+  .game-sheet {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem 2rem;
+    padding: 1.5rem;
+  }
+  .game-sheet dd {
+    color: var(--color-text);
+  }
+  @media (width >= 40rem) {
+    .game-sheet {
+      grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+    }
+  }
+
+  .game-video {
+    background-color: var(--color-bg);
+    max-height: 70vh;
+  }
 
   /* Page heading: fluid, for the h1 of full pages */
   .page-title {
@@ -435,6 +570,18 @@
     }
     .glow-frame:hover .image-slot img,
     .glow-frame:focus-within .image-slot img {
+      filter: none;
+    }
+    /* Game page: covers and gallery captures follow the same rule, per frame */
+    .game-gallery img,
+    .game-cover {
+      filter: brightness(0.62) saturate(0.55);
+      transition: filter 300ms linear;
+    }
+    .game-gallery li:hover img,
+    .game-gallery li:focus-within img,
+    .panel:hover > .game-cover,
+    .panel:focus-within > .game-cover {
       filter: none;
     }
   }

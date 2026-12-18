@@ -2,6 +2,7 @@
 .venv/
 __pycache__/
 media/
+var/
 staticfiles/
 
 # Tooling

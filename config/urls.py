@@ -4,6 +4,7 @@ from django.contrib import admin
 from django.urls import URLPattern, URLResolver, include, path
 
 urlpatterns: list[URLPattern | URLResolver] = [
+    path("admin/screenscraper/", include("modules.catalog.urls")),
     path("admin/", admin.site.urls),
     path("stats/", include("modules.stats.urls")),
     path("filtres/", include("modules.filters.urls")),

@@ -1,8 +1,12 @@
 """Public API of the tags module. Other modules go through here, never through models.py."""
 
+from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 
+from django.db import transaction
 from django.db.models import Count
+from django.utils.text import slugify
 
 from modules.games import services as games_services
 from modules.games.services import GameSummary
@@ -43,7 +47,7 @@ def list_tags() -> list[TagSummary]:
     """Return all tags with their game count, ordered by name."""
     return [
         TagSummary(name=tag.name, slug=tag.slug, game_count=tag.game_count)
-        for tag in Tag.objects.annotate(game_count=Count("games"))
+        for tag in Tag.objects.annotate(game_count=Count("games")).order_by("name")
     ]
 
 
@@ -60,6 +64,61 @@ def add_game_to_tag(*, slug: str, game_id: int) -> None:
     tag = _get_tag(slug)
     game = games_services.get_game(game_id)
     tag.games.add(game.pk)
+
+
+def set_game_genres(*, game_id: int, names: list[str]) -> None:
+    """Find or create a tag per name and link the game; idempotent, never unlinks."""
+    game = games_services.get_game(game_id)
+    max_len = Tag._meta.get_field("name").max_length or 50
+    cleaned: dict[str, str] = {}
+    for raw in names:
+        name = raw.strip()[:max_len].strip()
+        if name:
+            cleaned.setdefault(name.casefold(), name)
+    with transaction.atomic():
+        tag_ids = [_find_or_create_tag(name).pk for name in cleaned.values()]
+        Tag.games.through.objects.bulk_create(
+            [Tag.games.through(tag_id=tag_id, game_id=game.pk) for tag_id in tag_ids],
+            ignore_conflicts=True,
+        )
+
+
+def tags_for_games(game_ids: Iterable[int]) -> dict[int, list[TagSummary]]:
+    """Return each requested game id mapped to its tags sorted by name."""
+    ids = list(dict.fromkeys(game_ids))
+    result: dict[int, list[TagSummary]] = {game_id: [] for game_id in ids}
+    if not ids:
+        return result
+    links = Tag.games.through.objects.filter(game_id__in=ids).values_list("game_id", "tag_id")
+    by_tag: dict[int, list[int]] = defaultdict(list)
+    for game_id, tag_id in links:
+        by_tag[tag_id].append(game_id)
+    tags = Tag.objects.filter(pk__in=by_tag).annotate(game_count=Count("games"))
+    for tag in tags:
+        summary = TagSummary(name=tag.name, slug=tag.slug, game_count=tag.game_count)
+        for game_id in by_tag[tag.pk]:
+            result[game_id].append(summary)
+    for summaries in result.values():
+        summaries.sort(key=lambda t: t.name.lower())
+    return result
+
+
+def _find_or_create_tag(name: str) -> Tag:
+    """Return the tag matching name (case-insensitive) or its slug, creating it if absent."""
+    base = slugify(name) or "genre"
+    existing = (
+        Tag.objects.filter(name__iexact=name).first() or Tag.objects.filter(slug=base).first()
+    )
+    if existing:
+        return existing
+    slug, suffix = base, 2
+    while Tag.objects.filter(slug=slug).exists():
+        slug = f"{base}-{suffix}"
+        suffix += 1
+    tag = Tag(name=name, slug=slug)
+    tag.full_clean()
+    tag.save()
+    return tag
 
 
 def _get_tag(slug: str) -> Tag:

@@ -1,0 +1,17 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Accueil</a> &rsaquo; ScreenScraper
+</div>
+{% endblock %}
+{% block content %}
+<div id="content-main">
+  <h2>ScreenScraper n'est pas configuré</h2>
+  <p>Renseignez les clés suivantes dans le fichier <code>.env</code>, puis redémarrez le serveur&nbsp;:</p>
+  <ul>
+    <li><code>SCREENSCRAPER_DEVID</code> et <code>SCREENSCRAPER_DEVPASSWORD</code> : identifiants développeur</li>
+    <li><code>SCREENSCRAPER_SOFTNAME</code> : nom du logiciel</li>
+    <li><code>SCREENSCRAPER_SSID</code> et <code>SCREENSCRAPER_SSPASSWORD</code> : votre compte ScreenScraper (quota)</li>
+  </ul>
+</div>
+{% endblock %}

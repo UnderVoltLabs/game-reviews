@@ -21,6 +21,11 @@ def env_str(name: str, default: str | None = None) -> str:
     return value
 
 
+def env_optional(name: str) -> str:
+    """Read an optional environment variable, stripped; empty when unset."""
+    return os.environ.get(name, "").strip()
+
+
 def env_bool(name: str, *, default: bool = False) -> bool:
     """Read a boolean environment variable (1, true, yes, on)."""
     value = os.environ.get(name)
@@ -121,3 +126,18 @@ TAILWIND_CLI_DIST_CSS = "css/tailwind.css"
 if not DEBUG:
     SESSION_COOKIE_SECURE = env_bool("SECURE_COOKIES", default=True)
     CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
+
+# ScreenScraper (empty values disable the feature)
+SCREENSCRAPER_DEVID = env_optional("SCREENSCRAPER_DEVID")
+SCREENSCRAPER_DEVPASSWORD = env_optional("SCREENSCRAPER_DEVPASSWORD")
+SCREENSCRAPER_SOFTNAME = env_optional("SCREENSCRAPER_SOFTNAME")
+SCREENSCRAPER_SSID = env_optional("SCREENSCRAPER_SSID")
+SCREENSCRAPER_SSPASSWORD = env_optional("SCREENSCRAPER_SSPASSWORD")
+
+# Shared by the gunicorn workers (ScreenScraper throttle and cache).
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": env_optional("CACHE_DIR") or str(BASE_DIR / "var" / "cache"),
+    }
+}

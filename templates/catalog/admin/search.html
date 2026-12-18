@@ -1,0 +1,79 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Accueil</a> &rsaquo;
+  <a href="{% url 'admin:reviews_review_changelist' %}">Critiques</a> &rsaquo; ScreenScraper
+</div>
+{% endblock %}
+{% block extrastyle %}{{ block.super }}
+<style>
+  .import-search { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; margin-bottom: 24px; }
+  .import-search p { margin: 0; }
+  .import-search label { display: block; margin-bottom: 4px; font-weight: 600; }
+  .import-results { width: 100%; }
+  .import-results td { vertical-align: middle; }
+  .import-results img { display: block; max-width: 60px; height: auto; }
+  .import-results form { display: inline; }
+</style>
+{% endblock %}
+{% block content %}
+<div id="content-main">
+  <form method="get" action="{% url 'catalog:search' %}" class="import-search">
+    <p>
+      <label for="id_nom">Nom du jeu&nbsp;:</label>
+      <input type="text" name="nom" id="id_nom" value="{{ form.data.nom|default:'' }}" minlength="2" maxlength="100" required>
+    </p>
+    <p>
+      <label for="id_systeme">Système&nbsp;:</label>
+      <select name="systeme" id="id_systeme">
+        <option value="">Tous les systèmes</option>
+        {% for system in systems %}
+        <option value="{{ system.id }}"{% if selected_system == system.id|stringformat:"s" %} selected{% endif %}>{{ system.name }}</option>
+        {% endfor %}
+      </select>
+    </p>
+    {% for error in form.nom.errors %}<p class="errornote">{{ error }}</p>{% endfor %}
+    <p><button type="submit" class="default">Rechercher</button></p>
+  </form>
+
+  {% if searched %}
+  <h2>Résultats</h2>
+  {% if rows %}
+  <table class="import-results">
+    <thead>
+      <tr><th>Jaquette</th><th>Titre</th><th>Système</th><th>Année</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>
+          {% if row.has_thumbnail %}
+          <img src="{% url 'catalog:thumbnail' row.result.id row.result.system_id %}" alt="" width="60" loading="lazy">
+          {% endif %}
+        </td>
+        <td>{{ row.result.title }}</td>
+        <td>{{ row.result.system_name }}</td>
+        <td>{{ row.result.year|default_if_none:"" }}</td>
+        <td>
+          {% if row.existing_id %}
+          Déjà importé
+          <a href="{% url 'admin:reviews_review_add' %}?game={{ row.existing_id }}">Ajouter une critique</a>
+          {% else %}
+          <form method="post" action="{% url 'catalog:import_game' %}">
+            {% csrf_token %}
+            <input type="hidden" name="screenscraper_id" value="{{ row.result.id }}">
+            <input type="hidden" name="system_id" value="{{ row.result.system_id }}">
+            <button type="submit" class="button default">Importer</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>Aucun jeu trouvé.</p>
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}
