@@ -27,13 +27,16 @@ def _get(
 
 
 def _body(response: HttpResponseBase) -> bytes:
-    """Return the whole body of a plain or streaming response, then close it."""
+    """Return the whole body of a plain or streaming response, closing the file it reads."""
+    # response.close() would also fire request_finished, which touches the database.
     try:
         if getattr(response, "streaming", False):
             return b"".join(response.streaming_content)  # type: ignore[attr-defined]
         return response.content  # type: ignore[attr-defined]
     finally:
-        response.close()
+        file_to_stream = getattr(response, "file_to_stream", None)
+        if file_to_stream is not None:
+            file_to_stream.close()
 
 
 def test_full_request_announces_range_support(tmp_path: Path) -> None:
@@ -196,7 +199,7 @@ def test_range_is_ignored_outside_get(tmp_path: Path, method: str) -> None:
     response = _ranged(tmp_path, method=method, Range="bytes=0-9")
 
     assert response.status_code != 206
-    response.close()
+    _body(response)
 
 
 def test_debug_routes_media_through_serve_media() -> None:
