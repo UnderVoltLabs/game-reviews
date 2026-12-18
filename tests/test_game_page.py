@@ -89,7 +89,7 @@ def _html(client: Client, path: str) -> str:
 def test_review_cards_carry_game_id_year_box_3d_and_genres() -> None:
     """Home cards expose the game id, release year, box_3d URL and genres."""
     game_id = _full_game()
-    reviews_services.create_review(game_id=game_id, score=9, body="Culte.")
+    reviews_services.create_review(game_id=game_id, scores={"jouabilite": 9})
 
     card = reviews_services.latest_review_cards()[0]
 
@@ -104,7 +104,7 @@ def test_review_cards_carry_game_id_year_box_3d_and_genres() -> None:
 def test_review_card_of_a_bare_game_has_empty_extras() -> None:
     """A hand-made game gives a card with no year, no box_3d and no genre."""
     game = games_services.create_game(title="Manuel", platform="PC")
-    reviews_services.create_review(game_id=game.pk, score=5, body="Correct.")
+    reviews_services.create_review(game_id=game.pk, scores={"jouabilite": 5})
 
     card = reviews_services.latest_review_cards()[0]
 
@@ -121,7 +121,7 @@ def test_review_cards_have_a_bounded_query_count(
     """Building ten cards with genres and media takes at most five queries."""
     for index in range(10):
         game_id = _full_game(screenscraper_id=100 + index, title=f"Jeu {index}")
-        reviews_services.create_review(game_id=game_id, score=index, body="Texte.")
+        reviews_services.create_review(game_id=game_id, scores={"jouabilite": index})
 
     with django_assert_max_num_queries(5):
         cards = reviews_services.latest_review_cards(limit=10)
@@ -134,13 +134,13 @@ def test_review_cards_have_a_bounded_query_count(
 def test_home_page_query_count_does_not_grow_with_the_number_of_cards(client: Client) -> None:
     """The home page makes the same number of queries for 1 review as for 10 (no N+1)."""
     game_id = _full_game(screenscraper_id=100, title="Jeu 0")
-    reviews_services.create_review(game_id=game_id, score=5, body="Texte.")
+    reviews_services.create_review(game_id=game_id, scores={"jouabilite": 5})
     with CaptureQueriesContext(connection) as small:
         assert client.get("/").status_code == 200
 
     for index in range(1, 10):
         game_id = _full_game(screenscraper_id=100 + index, title=f"Jeu {index}")
-        reviews_services.create_review(game_id=game_id, score=index, body="Texte.")
+        reviews_services.create_review(game_id=game_id, scores={"jouabilite": index})
     with CaptureQueriesContext(connection) as large:
         response = client.get("/")
 
@@ -153,7 +153,7 @@ def test_home_page_query_count_does_not_grow_with_the_number_of_cards(client: Cl
 def test_home_card_shows_year_genres_box_and_game_link(client: Client) -> None:
     """A home card shows the release year, the genres, the 3D box and a link to the game page."""
     game_id = _full_game()
-    reviews_services.create_review(game_id=game_id, score=9, body="Culte.")
+    reviews_services.create_review(game_id=game_id, scores={"jouabilite": 9})
 
     html = _html(client, "/")
 
@@ -201,7 +201,7 @@ def test_game_page_shows_every_section_with_full_data(client: Client) -> None:
     """A fully described game shows all sections and the sheet fields."""
     game_id = _full_game()
     reviews_services.create_review(
-        game_id=game_id, score=9, body="Une vitesse folle.", published_on=date(2026, 12, 1)
+        game_id=game_id, scores={"graphismes": 9}, published_on=date(2026, 12, 1)
     )
 
     html = _html(client, f"/jeux/{game_id}/")
@@ -224,7 +224,9 @@ def test_game_page_shows_every_section_with_full_data(client: Client) -> None:
     assert 'id="video-titre"' in html
     assert "Manuel (PDF)" in html
     assert 'aria-label="Note : 9 sur 10"' in html
-    assert "Une vitesse folle." in html
+    assert '<dt class="label">Graphismes</dt>' in html
+    assert '<span class="criterion-score">9<' in html
+    assert html.count("Non applicable") == 5
     assert "Pas encore de review pour ce jeu." not in html
 
 
@@ -289,17 +291,16 @@ def test_game_page_shows_the_latest_review(client: Client) -> None:
     """With several reviews, the most recent one is shown."""
     game_id = _full_game()
     reviews_services.create_review(
-        game_id=game_id, score=3, body="Premier avis.", published_on=date(2026, 1, 1)
+        game_id=game_id, scores={"jouabilite": 3}, published_on=date(2026, 1, 1)
     )
     reviews_services.create_review(
-        game_id=game_id, score=8, body="Avis récent.", published_on=date(2026, 6, 1)
+        game_id=game_id, scores={"jouabilite": 8}, published_on=date(2026, 6, 1)
     )
 
     html = _html(client, f"/jeux/{game_id}/")
 
-    assert "Avis récent." in html
-    assert "Premier avis." not in html
     assert 'aria-label="Note : 8 sur 10"' in html
+    assert 'aria-label="Note : 3 sur 10"' not in html
 
 
 @pytest.mark.django_db
@@ -307,8 +308,8 @@ def test_game_page_shows_score_boundaries(client: Client) -> None:
     """Scores 0 and 10 are rendered as such."""
     zero = games_services.create_game(title="Zéro", platform="PC")
     ten = games_services.create_game(title="Dix", platform="PC")
-    reviews_services.create_review(game_id=zero.pk, score=0, body="Nul.")
-    reviews_services.create_review(game_id=ten.pk, score=10, body="Parfait.")
+    reviews_services.create_review(game_id=zero.pk, scores={"jouabilite": 0})
+    reviews_services.create_review(game_id=ten.pk, scores={"jouabilite": 10})
 
     assert 'aria-label="Note : 0 sur 10"' in _html(client, f"/jeux/{zero.pk}/")
     assert 'aria-label="Note : 10 sur 10"' in _html(client, f"/jeux/{ten.pk}/")
@@ -384,7 +385,7 @@ def test_game_page_escapes_user_and_remote_text(client: Client) -> None:
     """A script in the synopsis, title, publisher, genre or review is escaped."""
     game_id = _full_game(title=XSS, synopsis=XSS, publisher=XSS, developer=XSS, players=XSS)
     tags_services.set_game_genres(game_id=game_id, names=[XSS])
-    reviews_services.create_review(game_id=game_id, score=5, body=XSS)
+    reviews_services.create_review(game_id=game_id, scores={"jouabilite": 5})
 
     html = _html(client, f"/jeux/{game_id}/")
 

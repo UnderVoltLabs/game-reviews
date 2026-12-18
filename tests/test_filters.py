@@ -18,7 +18,7 @@ def _review(title: str, platform: str, score: int, published_on: date) -> None:
     """Create a game and one review for it."""
     game = games_services.create_game(title=title, platform=platform)
     reviews_services.create_review(
-        game_id=game.pk, score=score, body=f"Review de {title}.", published_on=published_on
+        game_id=game.pk, scores={"jouabilite": score}, published_on=published_on
     )
 
 
@@ -154,7 +154,7 @@ def test_search_caps_results_at_max_results() -> None:
     assert filters_services.MAX_RESULTS == 60
     game = games_services.create_game(title="Jeu", platform="PC")
     for _ in range(61):
-        reviews_services.create_review(game_id=game.pk, score=5, body="x")
+        reviews_services.create_review(game_id=game.pk, scores={"jouabilite": 5})
 
     assert len(filters_services.search({}).cards) == 60
 
@@ -168,15 +168,15 @@ def test_view_shows_cap_notice_only_at_the_cap(
     notice = "Seules les 3 premières reviews sont affichées : affinez les filtres."
     game = games_services.create_game(title="Jeu", platform="PC")
     for _ in range(2):
-        reviews_services.create_review(game_id=game.pk, score=5, body="x")
+        reviews_services.create_review(game_id=game.pk, scores={"jouabilite": 5})
 
     assert notice not in client.get(URL).content.decode()
 
-    reviews_services.create_review(game_id=game.pk, score=5, body="x")
+    reviews_services.create_review(game_id=game.pk, scores={"jouabilite": 5})
     assert notice in client.get(URL).content.decode()
     assert notice in client.get(URL, headers=HTMX).content.decode()
 
-    reviews_services.create_review(game_id=game.pk, score=5, body="x")
+    reviews_services.create_review(game_id=game.pk, scores={"jouabilite": 5})
     html = client.get(URL).content.decode()
     assert notice in html
     assert html.count('class="score-disc') >= 3
@@ -207,8 +207,8 @@ def test_platform_scores_weighted_by_reviews() -> None:
     first = games_services.create_game(title="A", platform="PC")
     second = games_services.create_game(title="B", platform="PC")
     for score in (10, 10, 10):
-        reviews_services.create_review(game_id=first.pk, score=score, body="x")
-    reviews_services.create_review(game_id=second.pk, score=2, body="x")
+        reviews_services.create_review(game_id=first.pk, scores={"jouabilite": score})
+    reviews_services.create_review(game_id=second.pk, scores={"jouabilite": 2})
 
     [row] = reviews_services.platform_scores()
 

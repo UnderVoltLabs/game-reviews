@@ -273,6 +273,8 @@
     height: 4rem;
     font-family: var(--font-display);
     font-size: 1.125rem;
+    line-height: 1;
+    white-space: nowrap; /* "7,4" never wraps at its comma */
     color: var(--color-text);
   }
   .score-ring {
@@ -296,7 +298,8 @@
     position: absolute;
     inset: 0;
     border-radius: var(--radius-disc);
-    /* Low scores are undervolted: the fill drifts from cyan toward line-idle */
+    /* Low scores are undervolted: the fill drifts from cyan toward line-idle. A decimal score
+       (7.4) lights part of the next segment: the hard stop lands inside it, at 74% */
     background: conic-gradient(
       color-mix(
           in oklab,
@@ -317,6 +320,122 @@
     width: 6rem;
     height: 6rem;
     font-size: 1.75rem;
+  }
+
+  /* Criterion gauges (game page, under the score disc): one row per criterion with its name,
+     a horizontal 10-segment gauge filled by --score (integer 0-10) and the white number.
+     Same charge as .score-disc: low scores drift toward line-idle with almost no halo. Empty
+     segments are only a 2px line-idle trace, so filled and empty differ by shape too.
+     The name sits above the gauge in a narrow list, beside it from 26rem (container query).
+     Markup: <dl class="criteria"><div class="criterion"><dt class="label">… [weight marker]</dt>
+     <dd class="criterion-value"><span class="criterion-gauge" style="--score: N"></span>
+     <span class="criterion-score">N</span></dd></div>…</dl> */
+  .criteria {
+    container-type: inline-size;
+    padding: 0.5rem 1.5rem;
+  }
+  .criterion {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding-block: 0.875rem;
+  }
+  .criterion + .criterion {
+    border-top: 1px solid var(--color-line-dim);
+  }
+  @container (width >= 26rem) {
+    .criterion {
+      grid-template-columns: 9.5rem minmax(0, 1fr);
+    }
+  }
+  .criterion-value {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    max-width: 22rem;
+    min-height: 1.5rem;
+  }
+  /* The halo sits on the gauge, the segments on ::before (the mask would cut a halo set on
+     the element that carries it) */
+  .criterion-gauge {
+    --charge: calc(var(--score, 0) / 10);
+    --gap: 3px;
+    position: relative;
+    display: block;
+    flex: 1;
+    height: 10px;
+    filter: drop-shadow(
+        0 0 3px color-mix(in srgb, var(--color-cyan) calc(var(--charge) * 80%), transparent)
+      )
+      drop-shadow(
+        0 0 calc(10px * var(--charge))
+          color-mix(in srgb, var(--color-cyan) calc(var(--charge) * 45%), transparent)
+      );
+  }
+  .criterion-gauge::before {
+    /* Ends in the gap after the last lit segment: one period per point, (100% + gap) / 10 */
+    --lit: calc(var(--score, 0) * (100% + var(--gap)) / 10 - var(--gap) / 2);
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(
+        to right,
+        color-mix(
+            in oklab,
+            var(--color-cyan) calc(35% + var(--score, 0) * 6.5%),
+            var(--color-line-idle)
+          )
+          var(--lit),
+        transparent 0
+      ),
+      linear-gradient(to right, transparent var(--lit), var(--color-line-idle) 0) center / 100%
+        2px no-repeat;
+    /* 10 segments: each tile is one period wide, opaque except its trailing gap */
+    mask: linear-gradient(to right, #000 calc(100% - var(--gap)), transparent 0) 0 0 /
+      calc((100% + var(--gap)) / 10) 100% repeat-x;
+  }
+  .criterion-score {
+    flex: none;
+    min-width: 2.5em;
+    font-family: var(--font-display);
+    font-size: 0.9375rem;
+    line-height: 1;
+    text-align: right;
+    color: var(--color-text);
+  }
+  /* Weight marker (only for weight > 1): a small silkscreen "×N" boxed by a 1px line-idle
+     rule, like a component value printed next to its part. Muted text (5.6:1 on panel), one
+     step smaller than the name, so it stays secondary; never cyan, no glow, no motion.
+     It never splits: if the name and marker overflow the 9.5rem column, it wraps whole. */
+  .criterion-weight {
+    display: inline-block;
+    padding: 0 0.3em;
+    font-size: 0.6875rem;
+    line-height: 1.3;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    color: var(--color-muted);
+    border: 1px solid var(--color-line-idle);
+    vertical-align: 0.05em;
+  }
+  /* Not applicable: no gauge, a plain Barlow word, so it never reads as a 0 */
+  .criterion-na {
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    color: var(--color-muted);
+  }
+  /* Featured review: its 3 best criteria sit in the text column of a panel that is already
+     framed, so no side padding (aligned with the title); a line-dim rule separates them from
+     the title row, and the last row has no bottom padding so its gauge lands at the foot of
+     the cover (md:items-end) */
+  .featured-criteria {
+    padding: 0;
+    border-top: 1px solid var(--color-line-dim);
+  }
+  .featured-criteria .criterion:last-child {
+    padding-bottom: 0;
   }
 
   .featured-title {

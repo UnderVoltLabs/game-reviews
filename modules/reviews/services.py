@@ -1,33 +1,117 @@
 """Public API of the reviews module. Other modules go through here, never through models.py."""
 
 from collections import defaultdict
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 
+from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Avg, Count, QuerySet, Sum
-from django.utils.text import Truncator
 
 from modules.games import services as games_services
 from modules.games.services import GameDetail
-from modules.reviews.models import Review
+from modules.reviews.models import Criterion, CriterionScore, Review
 from modules.tags import services as tags_services
 from modules.tags.services import TagSummary
 
+SCORE_STEP = Decimal("0.1")
+
+
+def compute_score(*, values: Iterable[int | None], weights: Iterable[int] | None = None) -> Decimal:
+    """Return the weighted mean of the scored criteria (weight 1 by default), rounded half up."""
+    values = list(values)
+    weights = [1] * len(values) if weights is None else list(weights)
+    if any(weight < 1 for weight in weights):
+        raise ValueError("criterion weights must be at least 1")
+    pairs = zip(values, weights, strict=True)
+    scored = [(value, weight) for value, weight in pairs if value is not None]
+    if not scored:
+        raise ValidationError("Au moins un critère doit être noté.")
+    total = sum(Decimal(value * weight) for value, weight in scored)
+    mean = total / Decimal(sum(weight for _, weight in scored))
+    return mean.quantize(SCORE_STEP, rounding=ROUND_HALF_UP)
+
 
 def create_review(
-    *, game_id: int, score: int, body: str, published_on: date | None = None
+    *, game_id: int, scores: Mapping[str, int | None], published_on: date | None = None
 ) -> Review:
-    """Validate and save a review; raise GameNotFoundError or ValidationError."""
+    """Validate and save a review from its criterion scores keyed by slug; None means N/A."""
     games_services.get_game(game_id)  # game existence checked through the games module
-    review = Review(
-        game_id=game_id,
-        score=score,
-        body=body,
-        published_on=published_on or date.today(),
+    criteria = {criterion.slug: criterion for criterion in Criterion.objects.all()}
+    unknown = sorted(set(scores) - set(criteria))
+    if unknown:
+        raise ValidationError(f"Critères inconnus : {', '.join(unknown)}.")
+    with transaction.atomic():
+        review = Review(
+            game_id=game_id,
+            score=compute_score(
+                values=scores.values(), weights=[criteria[slug].weight for slug in scores]
+            ),
+            published_on=published_on or date.today(),
+        )
+        review.full_clean()
+        review.save()
+        for slug, value in scores.items():
+            criterion_score = CriterionScore(review=review, criterion=criteria[slug], score=value)
+            criterion_score.full_clean()
+            criterion_score.save()
+    return review
+
+
+def recompute_score(*, review_id: int) -> Decimal:
+    """Recompute and save a review's score from its criterion scores; return it."""
+    review = Review.objects.get(pk=review_id)
+    rows = list(
+        CriterionScore.objects.filter(review_id=review_id).values_list("score", "criterion__weight")
+    )
+    review.score = compute_score(
+        values=[score for score, _ in rows], weights=[weight for _, weight in rows]
     )
     review.full_clean()
-    review.save()
-    return review
+    review.save(update_fields=["score"])
+    return review.score
+
+
+def recompute_all_scores() -> int:
+    """Recompute every review with a scored criterion, after a weight changed; return the count."""
+    with transaction.atomic():
+        # A review with nothing scored keeps its stored score, as in migration 0003.
+        review_ids = list(
+            Review.objects.filter(criterion_scores__score__isnull=False)
+            .values_list("pk", flat=True)
+            .distinct()
+        )
+        for review_id in review_ids:
+            recompute_score(review_id=review_id)
+    return len(review_ids)
+
+
+@dataclass(frozen=True, slots=True)
+class CriterionGauge:
+    """One criterion of a review: its name, weight and score, None when not applicable."""
+
+    name: str
+    slug: str
+    score: int | None
+    weight: int = 1
+
+
+def review_criteria(*, review_id: int) -> list[CriterionGauge]:
+    """Return every criterion in order with the review's score on it (None when N/A)."""
+    scores = dict(
+        CriterionScore.objects.filter(review_id=review_id).values_list("criterion_id", "score")
+    )
+    return [
+        CriterionGauge(
+            name=criterion.name,
+            slug=criterion.slug,
+            score=scores.get(criterion.pk),
+            weight=criterion.weight,
+        )
+        for criterion in Criterion.objects.all()
+    ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,8 +125,7 @@ class ReviewCard:
     release_year: int | None
     box_3d_url: str | None
     genres: list[TagSummary]
-    score: int
-    excerpt: str
+    score: Decimal
     published_on: date
 
 
@@ -66,7 +149,6 @@ def _build_cards(reviews: list[Review]) -> list[ReviewCard]:
             box_3d_url=games[review.game_id].box_3d_url,
             genres=genres.get(review.game_id, []),
             score=review.score,
-            excerpt=Truncator(review.body).chars(280),
             published_on=review.published_on,
         )
         for review in reviews
@@ -104,7 +186,8 @@ def filtered_review_cards(
     if min_score is not None:
         queryset = queryset.filter(score__gte=min_score)
     if max_score is not None:
-        queryset = queryset.filter(score__lte=max_score)
+        # A max of 7 keeps every 7.x score: the bound covers the whole unit.
+        queryset = queryset.filter(score__lt=max_score + 1)
     return _build_cards(list(queryset.order_by(*ordering)[:limit]))
 
 
@@ -121,7 +204,7 @@ def platform_scores() -> list[PlatformScore]:
     """Return the review-weighted average score per platform, sorted by platform name."""
     rows = list(Review.objects.values("game_id").annotate(total=Sum("score"), count=Count("id")))
     games = games_services.get_game_summaries(row["game_id"] for row in rows)
-    totals: dict[str, int] = defaultdict(int)
+    totals: dict[str, Decimal] = defaultdict(Decimal)
     counts: dict[str, int] = defaultdict(int)
     for row in rows:
         game = games.get(row["game_id"])
@@ -132,25 +215,49 @@ def platform_scores() -> list[PlatformScore]:
     return [
         PlatformScore(
             platform=platform,
-            average_score=totals[platform] / counts[platform],
+            average_score=float(totals[platform] / counts[platform]),
             review_count=counts[platform],
         )
         for platform in sorted(counts)
     ]
 
 
+def top_criteria(*, review_id: int, limit: int = 3) -> list[CriterionGauge]:
+    """Return a review's best scored criteria, highest first, ties in criterion order."""
+    rows = (
+        CriterionScore.objects.filter(review_id=review_id, score__isnull=False)
+        .select_related("criterion")
+        .order_by("-score", "criterion__position", "criterion__pk")[:limit]
+    )
+    return [
+        CriterionGauge(
+            name=row.criterion.name,
+            slug=row.criterion.slug,
+            score=row.score,
+            weight=row.criterion.weight,
+        )
+        for row in rows
+    ]
+
+
 @dataclass(frozen=True, slots=True)
 class HomeReviews:
-    """Reviews shown on the home page: the featured one, then the grid."""
+    """Reviews shown on the home page: the featured one with its best criteria, then the grid."""
 
     featured: ReviewCard | None
+    featured_criteria: list[CriterionGauge]
     grid: list[ReviewCard]
 
 
 def home_reviews(*, grid_size: int) -> HomeReviews:
-    """Return the most recent review as featured and the next `grid_size` ones as the grid."""
-    cards = latest_review_cards(limit=grid_size + 1)
-    return HomeReviews(featured=cards[0] if cards else None, grid=cards[1:])
+    """Return the most recent review as featured, with its 3 best criteria, then the grid."""
+    reviews = list(latest_reviews(limit=grid_size + 1))
+    cards = _build_cards(reviews)
+    return HomeReviews(
+        featured=cards[0] if cards else None,
+        featured_criteria=top_criteria(review_id=reviews[0].pk) if reviews else [],
+        grid=cards[1:],
+    )
 
 
 def average_score() -> float | None:
@@ -166,12 +273,12 @@ def count_reviews() -> int:
 
 @dataclass(frozen=True, slots=True)
 class GamePage:
-    """Everything the game page shows: local metadata, genres and the latest review."""
+    """Everything the game page shows: metadata, genres, the latest review and its criteria."""
 
     detail: GameDetail
     genres: list[TagSummary]
     review: ReviewCard | None
-    review_body: str = ""
+    criteria: list[CriterionGauge]
     cover_url: str | None = None
 
 
@@ -191,6 +298,6 @@ def game_page(*, game_id: int) -> GamePage:
         detail=detail,
         genres=genres,
         review=review,
-        review_body=latest.body if latest is not None else "",
+        criteria=review_criteria(review_id=latest.pk) if latest is not None else [],
         cover_url=_cover_url(detail),
     )

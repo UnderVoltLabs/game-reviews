@@ -18,7 +18,7 @@ def _reviews(title: str, platform: str, scores: list[int]) -> None:
     game = games_services.create_game(title=title, platform=platform)
     for score in scores:
         reviews_services.create_review(
-            game_id=game.pk, score=score, body="Bien.", published_on=date(2026, 12, 1)
+            game_id=game.pk, scores={"jouabilite": score}, published_on=date(2026, 12, 1)
         )
 
 
@@ -38,7 +38,7 @@ def test_stats_summary_marks(client: Client) -> None:
     game = games_services.create_game(title="Neon Drift", platform="PC")
     for score in (7, 8):
         reviews_services.create_review(
-            game_id=game.pk, score=score, body="Bien.", published_on=date(2026, 12, 1)
+            game_id=game.pk, scores={"jouabilite": score}, published_on=date(2026, 12, 1)
         )
 
     html = client.get("/stats/").content.decode()

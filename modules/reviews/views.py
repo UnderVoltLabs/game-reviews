@@ -15,6 +15,7 @@ def home(request: HttpRequest) -> HttpResponse:
         "reviews/index.html",
         {
             "featured": reviews.featured,
+            "featured_criteria": reviews.featured_criteria,
             "cards": reviews.grid,
         },
     )
@@ -35,7 +36,7 @@ def game(request: HttpRequest, game_id: int) -> HttpResponse:
             "game": page.detail,
             "genres": page.genres,
             "review": page.review,
-            "review_body": page.review_body,
+            "criteria": page.criteria,
             "media": media,
             "cover_url": page.cover_url,
         },
