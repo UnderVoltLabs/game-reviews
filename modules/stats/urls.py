@@ -6,4 +6,5 @@ app_name = "stats"
 
 urlpatterns = [
     path("", views.summary, name="summary"),
+    path("plateformes/", views.platforms, name="platforms"),
 ]

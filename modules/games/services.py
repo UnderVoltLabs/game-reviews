@@ -54,3 +54,13 @@ def get_game_summaries(game_ids: Iterable[int]) -> dict[int, GameSummary]:
         )
         for game in Game.objects.filter(pk__in=set(game_ids))
     }
+
+
+def list_platforms() -> list[str]:
+    """Return the distinct platforms of all games, sorted."""
+    return sorted(Game.objects.order_by().values_list("platform", flat=True).distinct())
+
+
+def game_ids_for_platform(*, platform: str) -> list[int]:
+    """Return the ids of the games on the given platform."""
+    return list(Game.objects.filter(platform=platform).values_list("pk", flat=True))

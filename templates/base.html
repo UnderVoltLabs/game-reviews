@@ -29,6 +29,8 @@
       <nav aria-label="Navigation principale" class="flex gap-8">
         {% url 'reviews:home' as home_url %}
         <a href="{{ home_url }}" class="tab"{% if request.path == home_url %} aria-current="page"{% endif %}>Reviews</a>
+        <a href="{% url 'stats:platforms' %}" class="tab"{% if request.path|slice:":7" == "/stats/" %} aria-current="page"{% endif %}>Stats</a>
+        <a href="{% url 'tags:list' %}" class="tab"{% if request.path|slice:":8" == "/genres/" %} aria-current="page"{% endif %}>Genres</a>
       </nav>
     </div>
   </header>

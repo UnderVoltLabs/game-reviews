@@ -1,0 +1,23 @@
+{% if form.errors %}
+  <div role="alert" class="mb-6 border-l-2 border-line-idle pl-4">
+    <ul class="flex flex-col gap-1">
+      {% for error in form.non_field_errors %}<li class="text-text-soft">{{ error }}</li>{% endfor %}
+      {% for field in form %}{% for error in field.errors %}<li class="text-text-soft">{{ field.label }} : {{ error }}</li>{% endfor %}{% endfor %}
+    </ul>
+  </div>
+{% elif cards %}
+  <ul class="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
+    {% for card in cards %}
+      {% include "reviews/_card.html" %}
+    {% endfor %}
+  </ul>
+  {% if cards|length == max_results %}
+    <p class="mt-8 text-text-soft">Seules les {{ max_results }} premières reviews sont affichées : affinez les filtres.</p>
+  {% endif %}
+{% else %}
+  <div class="glow-frame">
+    <div class="panel p-8">
+      <p class="text-text-soft">Aucune review ne correspond à ces filtres.</p>
+    </div>
+  </div>
+{% endif %}

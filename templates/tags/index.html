@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}Genres{% endblock %}
+
+{% block content %}
+<section aria-labelledby="genres">
+  <h1 id="genres" class="bus-heading page-title mb-8">Genres</h1>
+  {% if tags %}
+    <ul class="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
+      {% for tag in tags %}
+        <li class="glow-frame">
+          <a href="{% url 'tags:detail' tag.slug %}" class="panel flex h-full flex-col gap-2 p-6">
+            <span class="label !text-text">{{ tag.name }}</span>
+            <span class="label">{{ tag.game_count }} jeu{{ tag.game_count|pluralize:"x" }}</span>
+          </a>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="glow-frame">
+      <div class="panel p-8">
+        <p class="text-text-soft">Aucun genre pour le moment.</p>
+      </div>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}
