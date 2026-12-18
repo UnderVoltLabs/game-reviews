@@ -15,8 +15,7 @@ def test_create_review() -> None:
 
     review = reviews_services.create_review(
         game_id=game.pk,
-        score=8,
-        body="Une conduite nerveuse et des circuits superbes.",
+        scores={"jouabilite": 8},
         published_on=date(2026, 12, 16),
     )
 
@@ -33,7 +32,7 @@ def test_create_review_rejects_score_above_10() -> None:
     game = games_services.create_game(title="Neon Drift", platform="PC")
 
     with pytest.raises(ValidationError):
-        reviews_services.create_review(game_id=game.pk, score=11, body="Trop bien.")
+        reviews_services.create_review(game_id=game.pk, scores={"jouabilite": 11})
 
     assert reviews_services.count_reviews() == 0
 
@@ -42,7 +41,7 @@ def test_create_review_rejects_score_above_10() -> None:
 def test_home_lists_latest_reviews(client: Client) -> None:
     """The home page shows the latest reviews."""
     game = games_services.create_game(title="Neon Drift", platform="PC")
-    reviews_services.create_review(game_id=game.pk, score=8, body="Superbe.")
+    reviews_services.create_review(game_id=game.pk, scores={"jouabilite": 8})
 
     response = client.get("/")
 
@@ -54,7 +53,7 @@ def _review(title: str, score: int, published_on: date) -> None:
     """Create a game and one review for it."""
     game = games_services.create_game(title=title, platform="PC")
     reviews_services.create_review(
-        game_id=game.pk, score=score, body=f"Review de {title}.", published_on=published_on
+        game_id=game.pk, scores={"jouabilite": score}, published_on=published_on
     )
 
 

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load l10n %}
 
 {% block content %}
 <article>
@@ -26,10 +27,23 @@
       <div>
         {% if review %}
           <div class="mb-6 flex items-center gap-5">
-            <div class="score-disc score-disc-lg" style="--score: {{ review.score }}" role="img" aria-label="Note : {{ review.score }} sur 10"><span class="score-ring"></span>{{ review.score }}</div>
+            <div class="score-disc score-disc-lg" style="--score: {{ review.score|unlocalize }}" role="img" aria-label="Note : {{ review.score|floatformat:"-1" }} sur 10"><span class="score-ring"></span>{{ review.score|floatformat:"-1" }}</div>
             <time class="label" datetime="{{ review.published_on|date:'Y-m-d' }}">{{ review.published_on|date:"j F Y" }}</time>
           </div>
-          <p class="max-w-prose text-text-soft">{{ review_body|linebreaksbr }}</p>
+          <div class="panel panel-still">
+          <dl class="criteria">
+            {% for criterion in criteria %}
+              <div class="criterion">
+                <dt class="label">{{ criterion.name }}</dt>
+                {% if criterion.score is not None %}
+                  <dd class="criterion-value"><span class="criterion-gauge" style="--score: {{ criterion.score }}" aria-hidden="true"></span><span class="criterion-score">{{ criterion.score }}<span class="sr-only"> sur 10</span></span></dd>
+                {% else %}
+                  <dd class="criterion-value criterion-na">Non applicable</dd>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </dl>
+          </div>
         {% else %}
           <p class="text-text-soft">Pas encore de review pour ce jeu.</p>
         {% endif %}

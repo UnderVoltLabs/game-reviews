@@ -35,7 +35,7 @@ def game(request: HttpRequest, game_id: int) -> HttpResponse:
             "game": page.detail,
             "genres": page.genres,
             "review": page.review,
-            "review_body": page.review_body,
+            "criteria": page.criteria,
             "media": media,
             "cover_url": page.cover_url,
         },

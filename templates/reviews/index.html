@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load l10n %}
 
 {% block content %}
 {% include "reviews/_scene.html" %}
@@ -18,7 +19,7 @@
     <h2 id="banc-essai" class="bus-heading mb-8 text-2xl leading-snug">Sur le banc d'essai</h2>
     <div class="glow-frame">
       <article class="panel">
-        <div class="grid grid-cols-1 gap-8 p-6 md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] md:p-8">
+        <div class="grid grid-cols-1 gap-8 p-6 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] md:items-end md:p-8">
           <div class="image-slot aspect-[3/4] w-full overflow-hidden">
             {% if featured.box_3d_url or featured.image_url %}
               <img src="{% firstof featured.box_3d_url featured.image_url %}" alt="Jaquette de {{ featured.game_title }}" class="h-full w-full object-contain">
@@ -39,9 +40,8 @@
                   </ul>
                 {% endif %}
               </div>
-              <div class="score-disc score-disc-lg" style="--score: {{ featured.score }}" role="img" aria-label="Note : {{ featured.score }} sur 10"><span class="score-ring"></span>{{ featured.score }}</div>
+              <div class="score-disc score-disc-lg" style="--score: {{ featured.score|unlocalize }}" role="img" aria-label="Note : {{ featured.score|floatformat:"-1" }} sur 10"><span class="score-ring"></span>{{ featured.score|floatformat:"-1" }}</div>
             </div>
-            <p class="max-w-prose text-text-soft">{{ featured.excerpt }}</p>
           </div>
         </div>
       </article>
