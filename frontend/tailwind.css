@@ -358,8 +358,10 @@
   }
   /* The halo sits on the gauge, the segments on ::before (the mask would cut a halo set on
      the element that carries it) */
+  /* --power (0 to 1, registered below, 1 by default) is the charge state: only the game page's
+     scroll-driven "charge" animation moves it, so everywhere else the gauge sits at its score */
   .criterion-gauge {
-    --charge: calc(var(--score, 0) / 10);
+    --charge: calc(var(--score, 0) / 10 * var(--power, 1));
     --gap: 3px;
     position: relative;
     display: block;
@@ -375,11 +377,19 @@
   }
   .criterion-gauge::before {
     /* Ends in the gap after the last lit segment: one period per point, (100% + gap) / 10 */
-    --lit: calc(var(--score, 0) * (100% + var(--gap)) / 10 - var(--gap) / 2);
+    --lit: calc(var(--score, 0) * var(--power, 1) * (100% + var(--gap)) / 10 - var(--gap) / 2);
     content: "";
     position: absolute;
     inset: 0;
     background:
+      /* White-hot front at the end of the charge: it narrows as the charge completes and is
+         0 wide once charged (power 1), so a static gauge never shows it */
+      linear-gradient(
+        to right,
+        transparent calc(var(--lit) - (1 - var(--power, 1)) * 10px),
+        var(--color-text) 0 var(--lit),
+        transparent 0
+      ),
       linear-gradient(
         to right,
         color-mix(
@@ -488,17 +498,17 @@
     color: var(--color-text);
   }
 
-  /* Game page hero: the fanart is a cold duotone (grey, dimmed, tinted cyan) under a gradient
-     to bg that is 90% opaque behind the text, so the text never sits on a bright area */
+  /* Game page hero: the fanart is a cold duotone (grey, dimmed, tinted cyan), seen through a
+     band at the top, then darkened by a gradient to bg that is 88% opaque where the text starts
+     (the band's foot). With a video, from 64rem, the screen sits beside the text and the
+     gradient runs left to right instead (see below). Worst case (pure white fanart): text-soft
+     11:1, white 16:1. */
   .game-hero {
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    gap: 0.75rem;
-    padding: 2rem;
+    padding: 1.5rem;
   }
   .game-hero:has(.game-fanart) {
-    min-height: clamp(16rem, 38vw, 26rem);
+    --band: clamp(7rem, 24vw, 12rem);
+    padding-top: var(--band);
   }
   .game-hero > * {
     position: relative;
@@ -519,35 +529,192 @@
     z-index: 1;
     background: linear-gradient(
       to bottom,
-      rgb(0 3 8 / 0.25),
-      rgb(0 3 8 / 0.6) 45%,
-      rgb(0 3 8 / 0.9) 80%
+      rgb(0 3 8 / 0.2),
+      rgb(0 3 8 / 0.6) calc(var(--band) * 0.6),
+      rgb(0 3 8 / 0.88) var(--band),
+      rgb(0 3 8 / 0.92)
     );
     pointer-events: none;
   }
+  .game-hero-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+  }
+  .game-hero-text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
   .game-wheel {
-    align-self: flex-start;
     width: auto;
     max-width: min(100%, 22rem);
     max-height: 6rem;
     object-fit: contain;
   }
   .game-title {
+    max-width: 100%;
     font-size: clamp(1.5rem, 3.5vw + 0.8rem, 3rem);
     line-height: 1.15;
     letter-spacing: 0.04em;
     text-wrap: balance;
     text-shadow: var(--glow-near);
   }
-  .game-hero .label {
+  /* Plain labels read text-soft over the fanart; genre links (a.label) stay cyan */
+  .game-hero .label:not(a) {
     color: var(--color-text-soft);
   }
 
-  /* Review block: cover on the left from md, one column on mobile */
-  .game-review-grid {
+  /* Specs: the game metadata printed like the markings on a chip, not a table. Each marking is
+     held by a 1px line-idle rule on its left, capped by a 5px square pad (the pin 1 marker);
+     name in a small label, value below in silkscreen mono. Genres take the whole row. */
+  .game-specs {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2rem;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+    gap: 1.125rem 1.5rem;
+    width: 100%;
+    margin-top: 0.5rem;
+  }
+  .game-specs > div {
+    position: relative;
+    min-width: 0;
+    padding-left: 0.75rem;
+    border-left: 1px solid var(--color-line-idle);
+  }
+  .game-specs > div::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -3px;
+    width: 5px;
+    height: 5px;
+    background-color: var(--color-line-idle);
+  }
+  .game-specs > div:has(ul) {
+    grid-column: 1 / -1;
+  }
+  .game-specs dt {
+    font-size: 0.6875rem;
+  }
+  .game-specs dd {
+    margin-top: 0.25rem;
+    font-family: var(--font-mono);
+    font-size: 0.9375rem;
+    line-height: 1.35;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+    color: var(--color-text);
+  }
+
+  /* Screen: the video mounted on the board, in a still frame (never lit). The picture is at
+     full brightness (the board's one powered display) but never glows; contained, never
+     cropped. The controls sit on a bezel strip below it. */
+  .game-screen {
+    align-self: center;
+  }
+  .game-video {
+    max-height: 70vh;
+    object-fit: contain;
+    background-color: var(--color-bg);
+    background-clip: content-box; /* the 1px padding stays the frame */
+  }
+  /* Hidden (preflight's [hidden] rule wins) until game-video.js shows it */
+  .game-screen-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-inline: 1px;
+    padding: 0.625rem 1.25rem 0.75rem 0.75rem;
+    border-top: 1px solid var(--color-line-dim);
+  }
+  /* Outline control: cyan outline and text = an action (15:1 on panel), filled on hover
+     (bg on cyan, 15.3:1). Fixed widths, so swapping the label never moves the row. */
+  .game-screen-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--color-cyan);
+    background-color: transparent;
+    border: 1px solid var(--color-cyan);
+    cursor: pointer;
+    transition: background-color 150ms linear, color 150ms linear;
+  }
+  .game-screen-btn[data-video-sound] {
+    min-width: calc(14 * (1ch + 0.08em) + 2rem + 2px); /* "Activer le son" */
+  }
+  .game-screen-btn[data-video-toggle] {
+    min-width: calc(7 * (1ch + 0.08em) + 2rem + 2px); /* "Lecture" */
+  }
+  .game-screen-btn:hover {
+    color: var(--color-bg);
+    background-color: var(--color-cyan);
+  }
+  .game-screen-btn:focus-visible {
+    outline-offset: 2px;
+  }
+
+  @media (width >= 40rem) {
+    .game-hero {
+      padding-inline: 2rem;
+      padding-bottom: 2rem;
+    }
+  }
+  /* With a video: text and screen side by side, no band; the gradient runs left to right, 86%
+     or more under the text column (which ends at 44%), 45% at the right edge so the fanart
+     shows around the screen */
+  @media (width >= 64rem) {
+    .game-hero:has(.game-screen) {
+      padding: 2.5rem;
+    }
+    .game-hero:has(.game-screen)::after {
+      background: linear-gradient(
+        to right,
+        rgb(0 3 8 / 0.92),
+        rgb(0 3 8 / 0.86) 48%,
+        rgb(0 3 8 / 0.45)
+      );
+    }
+    .game-hero:has(.game-screen) .game-hero-body {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+      align-items: center;
+      gap: 2.5rem;
+    }
+    .game-hero:has(.game-screen) .game-title {
+      font-size: clamp(1.5rem, 1.2vw + 1.1rem, 2.25rem);
+    }
+  }
+
+  /* Review lead: the synopsis as the standfirst, with the cover, score and date beside it as
+     soon as there is room (they wrap below otherwise) */
+  .game-review-lead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    column-gap: 3rem;
+  }
+  .game-intro {
+    flex: 1 1 24rem;
+    padding-left: 1.25rem;
+    border-left: 1px solid var(--color-line-idle);
+  }
+  .game-review-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 1.5rem 2rem;
+  }
+  .game-review-head > .image-slot {
+    width: clamp(8rem, 26vw, 13rem);
   }
   .game-cover {
     display: block;
@@ -555,31 +722,124 @@
     max-height: 28rem;
     object-fit: contain;
   }
-  @media (width >= 48rem) {
-    .game-review-grid {
-      grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
-    }
-  }
 
-  /* Sheet: label / value pairs in a grid, inside a panel */
-  .game-sheet {
+  /* Review rows: one criterion each, large (name above, 12px gauge across the column, fluid
+     number). Mobile: one column, each criterion followed by its still. From 48rem: a zig-zag
+     on a two-column grid (rows are display: contents): a still spans the height of two
+     criteria set in the other column, and the still changes side every block (dense packing
+     keeps the order). Criteria with no still left beside them take the whole width. */
+  .game-review-rows {
+    --link: 4rem; /* column gap, crossed by the trace from a criterion to its still */
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 1.25rem 2rem;
-    padding: 1.5rem;
+    gap: 1.5rem;
   }
-  .game-sheet dd {
-    color: var(--color-text);
+  .game-review-row {
+    display: contents;
   }
-  @media (width >= 40rem) {
-    .game-sheet {
-      grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-    }
+  .game-review-rows .criteria {
+    padding: 1.25rem 0 0;
+    border-top: 1px solid var(--color-line-dim);
+  }
+  .game-review-rows .criterion {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.625rem;
+    padding-block: 0;
+  }
+  .game-review-rows dt.label {
+    font-size: 0.8125rem;
+    color: var(--color-text-soft);
+  }
+  .game-review-rows .criterion-value {
+    gap: 1.25rem;
+    max-width: 34rem;
+  }
+  .game-review-rows .criterion-gauge {
+    height: 12px;
+  }
+  .game-review-rows .criterion-score {
+    min-width: 2em;
+    font-size: clamp(1.375rem, 1vw + 1rem, 1.875rem);
   }
 
-  .game-video {
-    background-color: var(--color-bg);
-    max-height: 70vh;
+  /* Stills: framed, contained (never cropped) on the slot colour, undervolted at rest (see the
+     hover block below) */
+  .game-still > img {
+    max-height: 32rem;
+    object-fit: contain;
+    background-color: var(--color-slot);
+    background-clip: content-box; /* the 1px padding stays the frame */
+  }
+  .game-stills {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+    gap: 1.5rem;
+  }
+  .game-stills > .game-still > img {
+    aspect-ratio: 4 / 3;
+  }
+
+  @media (width >= 48rem) {
+    .game-review-rows {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-flow: row dense;
+      gap: 2.5rem var(--link);
+    }
+    .game-review-rows .criteria {
+      grid-column: 1 / -1;
+      align-self: center;
+      padding-top: 0;
+      border-top: 0;
+    }
+    .game-review-row-still > .criteria,
+    .game-review-row-still + .game-review-row > .criteria {
+      grid-column: 1;
+    }
+    .game-review-row-still > .game-still {
+      grid-column: 2;
+      grid-row: span 2;
+      align-self: center;
+    }
+    .game-review-row-still:last-child > .game-still {
+      grid-row: span 1;
+    }
+    /* Every other block: still on the left, criteria on the right */
+    .game-review-row-still:nth-child(4n + 3) > .criteria,
+    .game-review-row-still:nth-child(4n + 3) + .game-review-row > .criteria {
+      grid-column: 2;
+    }
+    .game-review-row-still:nth-child(4n + 3) > .game-still {
+      grid-column: 1;
+    }
+
+    /* Trace: a 1px line-idle run from the number across the gap, ending on a 7px square pad
+       against the still's frame; the gauge feeds the picture */
+    .game-review-row-still > .criteria .criterion-value,
+    .game-review-row-still + .game-review-row > .criteria .criterion-value {
+      position: relative;
+    }
+    .game-review-row-still > .criteria .criterion-value::after,
+    .game-review-row-still + .game-review-row > .criteria .criterion-value::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: calc(100% + 0.75rem);
+      width: calc(var(--link) - 0.75rem);
+      height: 7px;
+      translate: 0 -50%;
+      background:
+        linear-gradient(var(--color-line-idle) 0 0) left center / 100% 1px no-repeat,
+        linear-gradient(var(--color-line-idle) 0 0) right center / 7px 7px no-repeat;
+      pointer-events: none;
+    }
+    .game-review-row-still:nth-child(4n + 3) > .criteria .criterion-value::after,
+    .game-review-row-still:nth-child(4n + 3) + .game-review-row > .criteria .criterion-value::after {
+      left: auto;
+      right: calc(100% + 0.75rem);
+      background-position:
+        right center,
+        left center;
+    }
   }
 
   /* Page heading: fluid, for the h1 of full pages */
@@ -691,14 +951,15 @@
     .glow-frame:focus-within .image-slot img {
       filter: none;
     }
-    /* Game page: covers and gallery captures follow the same rule, per frame */
-    .game-gallery img,
+    /* Game page: the cover and the stills follow the same rule, per frame (the video screen
+       does not: it is the board's one powered display) */
+    .game-still > img,
     .game-cover {
       filter: brightness(0.62) saturate(0.55);
       transition: filter 300ms linear;
     }
-    .game-gallery li:hover img,
-    .game-gallery li:focus-within img,
+    .game-still:hover > img,
+    .game-still:focus-within > img,
     .panel:hover > .game-cover,
     .panel:focus-within > .game-cover {
       filter: none;
@@ -1034,6 +1295,42 @@
   }
   to {
     stroke-dashoffset: -1000;
+  }
+}
+
+/* Charge state of a criterion gauge: 1 (charged) unless the charge animation moves it.
+   Registered so it can be animated; inherited by the gauge's ::before. */
+@property --power {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+/* Charge: game page criterion gauges fill from 0 to their score while the criterion scrolls
+   into view, tied to the scroll position (never to time, so no flash). Longhands only: a
+   browser that does not know animation-timeline must not see a timed animation. Unsupported
+   browsers and reduced motion keep the static gauge. */
+@keyframes gauge-charge {
+  from {
+    --power: 0;
+  }
+  to {
+    --power: 1;
+  }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .game-review-rows .criteria {
+      view-timeline: --criterion block;
+    }
+    .game-review-rows .criterion-gauge {
+      animation-name: gauge-charge;
+      animation-duration: auto;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: --criterion;
+      animation-range: entry 10% entry 100%;
+    }
   }
 }
 

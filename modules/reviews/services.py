@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -272,6 +272,22 @@ def count_reviews() -> int:
 
 
 @dataclass(frozen=True, slots=True)
+class GalleryImage:
+    """One still of a game (screenshot, title screen, support) with its French alt text."""
+
+    url: str
+    alt: str
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewRow:
+    """One criterion of the review, with the still shown beside it, if any."""
+
+    criterion: CriterionGauge
+    image: GalleryImage | None
+
+
+@dataclass(frozen=True, slots=True)
 class GamePage:
     """Everything the game page shows: metadata, genres, the latest review and its criteria."""
 
@@ -280,6 +296,16 @@ class GamePage:
     review: ReviewCard | None
     criteria: list[CriterionGauge]
     cover_url: str | None = None
+    rows: list[ReviewRow] = field(default_factory=list)
+    extra_images: list[GalleryImage] = field(default_factory=list)
+
+
+# Stills woven into the review, in this order, with their alt text prefix.
+GALLERY_KINDS: tuple[tuple[str, str], ...] = (
+    ("screenshot", "Capture d'écran de"),
+    ("title_screen", "Écran titre de"),
+    ("support", "Support de"),
+)
 
 
 def _cover_url(detail: GameDetail) -> str | None:
@@ -288,16 +314,43 @@ def _cover_url(detail: GameDetail) -> str | None:
     return boxes[0] if boxes else detail.image_url
 
 
+def _gallery(detail: GameDetail) -> list[GalleryImage]:
+    """Return the game's stills in display order, each with its alt text."""
+    return [
+        GalleryImage(url=url, alt=f"{prefix} {detail.title}")
+        for kind, prefix in GALLERY_KINDS
+        for url in detail.media.get(kind, [])
+    ]
+
+
+def _weave(
+    criteria: list[CriterionGauge], images: list[GalleryImage]
+) -> tuple[list[ReviewRow], list[GalleryImage]]:
+    """Pair stills with every other criterion (1st, 3rd...); return the rows and the leftovers."""
+    remaining = list(images)
+    rows = [
+        ReviewRow(
+            criterion=criterion, image=remaining.pop(0) if index % 2 == 0 and remaining else None
+        )
+        for index, criterion in enumerate(criteria)
+    ]
+    return rows, remaining
+
+
 def game_page(*, game_id: int) -> GamePage:
     """Return the game page data; raise GameNotFoundError for an unknown game."""
     detail = games_services.get_game_detail(game_id)
     genres = tags_services.tags_for_games([game_id]).get(game_id, [])
     latest = Review.objects.filter(game_id=game_id).order_by("-published_on", "-id").first()
     review = _build_cards([latest])[0] if latest is not None else None
+    criteria = review_criteria(review_id=latest.pk) if latest is not None else []
+    rows, extra_images = _weave(criteria, _gallery(detail))
     return GamePage(
         detail=detail,
         genres=genres,
         review=review,
-        criteria=review_criteria(review_id=latest.pk) if latest is not None else [],
+        criteria=criteria,
         cover_url=_cover_url(detail),
+        rows=rows,
+        extra_images=extra_images,
     )
