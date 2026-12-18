@@ -7,7 +7,9 @@ from uuid import uuid4
 
 import pytest
 from django.contrib.auth.models import User
+from django.contrib.staticfiles import finders
 from django.db import connection
+from django.templatetags.static import static
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from pytest_django import DjangoAssertNumQueries, Settings
@@ -15,6 +17,7 @@ from pytest_django import DjangoAssertNumQueries, Settings
 from modules.games import services as games_services
 from modules.games.services import GameMetadata, MediaFile
 from modules.reviews import services as reviews_services
+from modules.reviews.services import GalleryImage
 from modules.tags import services as tags_services
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
@@ -34,7 +37,11 @@ ALL_MEDIA_SPEC = [
     ("video", MP4, "mp4"),
     ("manual", PDF, "pdf"),
 ]
-SECTION_IDS = ("synopsis-titre", "galerie-titre", "video-titre")
+SECTION_IDS = ("synopsis-titre",)
+# Hooks of the optional blocks of the game page: stills, review rows and the video screen.
+OPTIONAL_HOOKS = ("game-stills", "game-review-rows", "data-game-video", "game-video.js")
+SCREENSHOT_ALT = "Capture d&#x27;écran de Sonic the Hedgehog"
+VIDEO_SCRIPT = re.compile(r'<script\b[^>]*\bsrc="/static/js/game-video\.js"[^>]*\bdefer\b[^>]*>')
 SOURCE_DIR: dict[str, Path] = {}
 
 
@@ -80,6 +87,63 @@ def _full_game(media: list[MediaFile] | None = None, **overrides: Any) -> int:
 def _html(client: Client, path: str) -> str:
     """GET a page and return its decoded body."""
     return client.get(path).content.decode()
+
+
+def _has_class(tag: str, name: str) -> bool:
+    """Tell whether an opening tag carries the given class token."""
+    match = re.search(r'\bclass="([^"]*)"', tag)
+    return match is not None and name in match.group(1).split()
+
+
+def _tags(html: str, element: str, class_name: str | None = None) -> list[str]:
+    """Return the opening tags of an element, optionally only those with a class token."""
+    tags = re.findall(rf"<{element}\b[^>]*>", html)
+    return [tag for tag in tags if class_name is None or _has_class(tag, class_name)]
+
+
+def _only_tag(html: str, element: str, hook: str) -> str:
+    """Return the single opening tag of an element that contains the given hook."""
+    tags = [tag for tag in _tags(html, element) if hook in tag]
+    assert len(tags) == 1, tags
+    return tags[0]
+
+
+def _hero(html: str) -> str:
+    """Return the markup of the game hero, from its opening tag to its closing </header>."""
+    start = html.index(_tags(html, "header", "game-hero")[0])
+    return html[start : html.index("</header>", start)]
+
+
+def _specs(html: str) -> str:
+    """Return the inside of the hero's game-specs list."""
+    tag = _tags(html, "dl", "game-specs")[0]
+    start = html.index(tag) + len(tag)
+    return html[start : html.index("</dl>", start)]
+
+
+def _row_chunks(html: str) -> list[str]:
+    """Split the review rows apart: one chunk of markup per game-review-row, in page order."""
+    starts = [
+        match.start()
+        for match in re.finditer(r"<div\b[^>]*>", html)
+        if _has_class(match.group(), "game-review-row")
+    ]
+    if not starts:
+        return []
+    leftovers = _tags(html, "ul", "game-stills")
+    last_end = html.index(leftovers[0]) if leftovers else html.index("</section>", starts[-1])
+    ends = [*starts[1:], last_end]
+    return [html[start:end] for start, end in zip(starts, ends, strict=True)]
+
+
+def _img_srcs(markup: str) -> list[str]:
+    """Return the src of every <img> in the markup, in order."""
+    return re.findall(r'<img\b[^>]*\bsrc="([^"]*)"', markup)
+
+
+def _stills(*kinds: str) -> list[MediaFile]:
+    """Build one PNG still per given kind."""
+    return [_media(kind, PNG, "png") for kind in kinds]
 
 
 # review cards
@@ -198,31 +262,36 @@ def test_game_page_unknown_or_malformed_id_is_404(client: Client, path: str) -> 
 
 @pytest.mark.django_db
 def test_game_page_shows_every_section_with_full_data(client: Client) -> None:
-    """A fully described game shows all sections and the sheet fields."""
+    """A fully described game shows the hero specs, synopsis, stills, video, review and manual."""
     game_id = _full_game()
     reviews_services.create_review(
         game_id=game_id, scores={"graphismes": 9}, published_on=date(2026, 12, 1)
     )
 
     html = _html(client, f"/jeux/{game_id}/")
+    specs = _specs(html)
 
     assert "<h1" in html
     assert "Notre review" in html
-    assert "Fiche" in html
-    assert '<dt class="label">Plateforme</dt><dd>Megadrive</dd>' in html
-    assert "23 juin 1991" in html
-    assert '<dt class="label">Éditeur</dt><dd>Sega</dd>' in html
-    assert '<dt class="label">Développeur</dt><dd>Sonic Team</dd>' in html
-    assert '<dt class="label">Joueurs</dt><dd>1-2</dd>' in html
-    assert "Note de la communauté" in html
-    assert "7,5/10" in html
-    assert '<dt class="label">Genres</dt>' in html
-    assert 'href="/genres/plateforme/"' in html
-    assert 'id="synopsis-titre"' in html
+    assert 'id="fiche-titre"' not in html
+    assert '<dt class="label">Plateforme</dt><dd>Megadrive</dd>' in specs
+    assert "23 juin 1991" in specs
+    assert '<dt class="label">Éditeur</dt><dd>Sega</dd>' in specs
+    assert '<dt class="label">Développeur</dt><dd>Sonic Team</dd>' in specs
+    assert '<dt class="label">Joueurs</dt><dd>1-2</dd>' in specs
+    assert "Note de la communauté" in specs
+    assert "7,5/10" in specs
+    assert '<dt class="label">Genres</dt>' in specs
+    assert 'href="/genres/plateforme/"' in specs
+    assert re.search(r'<h3\b[^>]*\bid="synopsis-titre"[^>]*>\s*Synopsis\s*</h3>', html)
+    assert len(_tags(html, "div", "game-intro")) == 1
     assert "Le Dr Robotnik a volé les Émeraudes du Chaos." in html
-    assert 'id="galerie-titre"' in html
-    assert 'id="video-titre"' in html
+    assert len(_tags(html, "figure", "game-still")) == 3
+    assert len(_tags(html, "ul", "game-stills")) == 1
+    assert len(_tags(html, "figure", "game-screen")) == 1
+    assert "data-game-video" in _hero(html)
     assert "Manuel (PDF)" in html
+    assert html.index("Manuel (PDF)") > html.index(_tags(html, "ul", "game-stills")[0])
     assert 'aria-label="Note : 9 sur 10"' in html
     assert '<dt class="label">Graphismes</dt>' in html
     assert '<span class="criterion-score">9<' in html
@@ -251,6 +320,8 @@ def test_game_page_hides_empty_sections_with_minimal_data(client: Client) -> Non
     assert 'class="game-cover"' not in html
     assert 'class="game-fanart' not in html
     assert 'class="game-wheel"' not in html
+    for hook in OPTIONAL_HOOKS:
+        assert hook not in html
 
 
 @pytest.mark.django_db
@@ -266,13 +337,19 @@ def test_game_page_shows_a_zero_community_rating(client: Client) -> None:
 
 @pytest.mark.django_db
 def test_game_page_gallery_only_when_it_has_images(client: Client) -> None:
-    """The gallery shows when one of its kinds is present, and only then."""
+    """Stills show when one of their kinds is present, and only then."""
     only_title = [_media("title_screen", PNG, "png")]
     with_gallery = _full_game(media=only_title)
     without = _full_game(media=[], screenscraper_id=4, title="Autre")
 
-    assert 'id="galerie-titre"' in _html(client, f"/jeux/{with_gallery}/")
-    assert 'id="galerie-titre"' not in _html(client, f"/jeux/{without}/")
+    html_with = _html(client, f"/jeux/{with_gallery}/")
+    html_without = _html(client, f"/jeux/{without}/")
+
+    assert len(_tags(html_with, "ul", "game-stills")) == 1
+    assert len(_tags(html_with, "li", "game-still")) == 1
+    assert 'alt="Écran titre de Sonic the Hedgehog"' in html_with
+    assert _tags(html_without, "ul", "game-stills") == []
+    assert "game-still" not in html_without
 
 
 @pytest.mark.django_db
@@ -412,6 +489,326 @@ def test_game_page_linebreaks_in_the_synopsis_become_br(client: Client) -> None:
     html = _html(client, f"/jeux/{game_id}/")
 
     assert "Ligne un.<br>Ligne &lt;b&gt;deux&lt;/b&gt;." in html
+
+
+@pytest.mark.django_db
+def test_game_page_metadata_sits_in_the_hero_specs(client: Client) -> None:
+    """The metadata list is inside the hero, after the title, each label followed by its value."""
+    game_id = _full_game()
+
+    html = _html(client, f"/jeux/{game_id}/")
+    hero = _hero(html)
+    specs = _specs(html)
+
+    assert len(_tags(hero, "dl", "game-specs")) == 1
+    assert hero.index("<h1") < hero.index(_tags(hero, "dl", "game-specs")[0])
+    for label, value in (
+        ("Plateforme", "Megadrive"),
+        ("Développeur", "Sonic Team"),
+        ("Éditeur", "Sega"),
+        ("Joueurs", "1-2"),
+        ("Note de la communauté", "7,5/10"),
+    ):
+        assert re.search(
+            rf"<dt\b[^>]*>{re.escape(label)}</dt>\s*<dd\b[^>]*>{re.escape(value)}<", specs
+        )
+    assert '<time datetime="1991-06-23">23 juin 1991</time>' in specs
+    assert re.search(r"<dt\b[^>]*>Date de sortie</dt>", specs)
+    assert re.search(r"<dt\b[^>]*>Genres</dt>", specs)
+    assert 'href="/genres/action/"' in specs
+    assert 'href="/genres/plateforme/"' in specs
+
+
+# game page: stills woven into the review
+
+
+@pytest.mark.django_db
+def test_game_page_service_without_review_puts_every_still_in_extra_images() -> None:
+    """Without a review there are no rows, and every still is a leftover, in kind order."""
+    game_id = _full_game(media=_stills("support", "title_screen", "screenshot", "screenshot"))
+
+    page = reviews_services.game_page(game_id=game_id)
+    media = page.detail.media
+
+    assert page.rows == []
+    assert page.extra_images == [
+        GalleryImage(url=media["screenshot"][0], alt="Capture d'écran de Sonic the Hedgehog"),
+        GalleryImage(url=media["screenshot"][1], alt="Capture d'écran de Sonic the Hedgehog"),
+        GalleryImage(url=media["title_screen"][0], alt="Écran titre de Sonic the Hedgehog"),
+        GalleryImage(url=media["support"][0], alt="Support de Sonic the Hedgehog"),
+    ]
+
+
+@pytest.mark.django_db
+def test_game_page_service_weaves_three_stills_on_rows_0_2_4() -> None:
+    """With 6 criteria and 3 stills, the stills go on rows 0, 2 and 4 in kind order, none left."""
+    game_id = _full_game(media=_stills("support", "title_screen", "screenshot"))
+    reviews_services.create_review(game_id=game_id, scores={"jouabilite": 7})
+
+    page = reviews_services.game_page(game_id=game_id)
+    media = page.detail.media
+    screenshot = GalleryImage(
+        url=media["screenshot"][0], alt="Capture d'écran de Sonic the Hedgehog"
+    )
+    title_screen = GalleryImage(
+        url=media["title_screen"][0], alt="Écran titre de Sonic the Hedgehog"
+    )
+    support = GalleryImage(url=media["support"][0], alt="Support de Sonic the Hedgehog")
+
+    assert len(page.rows) == 6
+    assert [row.criterion for row in page.rows] == page.criteria
+    assert [row.image for row in page.rows] == [
+        screenshot,
+        None,
+        title_screen,
+        None,
+        support,
+        None,
+    ]
+    assert page.extra_images == []
+
+
+@pytest.mark.django_db
+def test_game_page_service_keeps_the_stills_beyond_three_as_leftovers() -> None:
+    """With 6 criteria and 5 stills, 3 are paired with rows 0, 2, 4 and 2 are left over."""
+    media_files = _stills("screenshot", "screenshot", "screenshot", "title_screen", "support")
+    game_id = _full_game(media=media_files)
+    reviews_services.create_review(game_id=game_id, scores={"jouabilite": 7})
+
+    page = reviews_services.game_page(game_id=game_id)
+    media = page.detail.media
+
+    assert len(page.rows) == 6
+    assert [row.image.url if row.image else None for row in page.rows] == [
+        media["screenshot"][0],
+        None,
+        media["screenshot"][1],
+        None,
+        media["screenshot"][2],
+        None,
+    ]
+    assert page.extra_images == [
+        GalleryImage(url=media["title_screen"][0], alt="Écran titre de Sonic the Hedgehog"),
+        GalleryImage(url=media["support"][0], alt="Support de Sonic the Hedgehog"),
+    ]
+
+
+@pytest.mark.django_db
+def test_game_page_without_stills_has_plain_review_rows(client: Client) -> None:
+    """With a review and no still, every criterion row is plain and no still is shown."""
+    game_id = _full_game(media=[])
+    reviews_services.create_review(game_id=game_id, scores={"jouabilite": 7})
+
+    page = reviews_services.game_page(game_id=game_id)
+    html = _html(client, f"/jeux/{game_id}/")
+
+    assert len(page.rows) == 6
+    assert all(row.image is None for row in page.rows)
+    assert page.extra_images == []
+    assert len(_tags(html, "div", "game-review-row")) == 6
+    assert "game-review-row-still" not in html
+    assert "game-still" not in html
+
+
+@pytest.mark.django_db
+def test_game_page_renders_the_stills_on_every_other_criterion_row(client: Client) -> None:
+    """Rows 1, 3, 5 carry a still in kind order, each row has its own criterion list."""
+    game_id = _full_game()
+    reviews_services.create_review(game_id=game_id, scores={"jouabilite": 7})
+    media = games_services.get_game_detail(game_id).media
+
+    html = _html(client, f"/jeux/{game_id}/")
+    rows = _row_chunks(html)
+    leftovers_tag = _tags(html, "ul", "game-stills")[0]
+    leftovers_start = html.index(leftovers_tag)
+    leftovers = html[leftovers_start : html.index("</ul>", leftovers_start)]
+
+    assert len(rows) == 6
+    assert [
+        _has_class(tag, "game-review-row-still") for tag in _tags(html, "div", "game-review-row")
+    ] == [True, False, True, False, True, False]
+    assert [_img_srcs(row) for row in rows] == [
+        [media["screenshot"][0]],
+        [],
+        [media["screenshot"][1]],
+        [],
+        [media["title_screen"][0]],
+        [],
+    ]
+    for index, row in enumerate(rows):
+        assert len(_tags(row, "dl", "criteria")) == 1
+        assert len(_tags(row, "div", "criterion")) == 1
+        assert len(_tags(row, "figure", "game-still")) == (1 if index % 2 == 0 else 0)
+    assert _img_srcs(leftovers) == [media["support"][0]]
+    assert len(_tags(leftovers, "li", "game-still")) == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("with_review", [True, False])
+def test_game_page_still_alt_texts(client: Client, with_review: bool) -> None:
+    """Paired or left over, each still has the French alt text of its kind."""
+    game_id = _full_game()
+    if with_review:
+        reviews_services.create_review(game_id=game_id, scores={"jouabilite": 7})
+
+    html = _html(client, f"/jeux/{game_id}/")
+
+    assert html.count(f'alt="{SCREENSHOT_ALT}"') == 2
+    assert html.count('alt="Écran titre de Sonic the Hedgehog"') == 1
+    assert html.count('alt="Support de Sonic the Hedgehog"') == 1
+
+
+# game page: video
+
+
+@pytest.mark.django_db
+def test_game_page_video_screen_markup(client: Client) -> None:
+    """The video loops inline with native controls, no autoplay, the fanart as poster."""
+    game_id = _full_game()
+    detail = games_services.get_game_detail(game_id)
+
+    html = _html(client, f"/jeux/{game_id}/")
+    videos = _tags(html, "video")
+
+    assert len(videos) == 1
+    video = videos[0]
+    for attribute in ("controls", "loop", "playsinline"):
+        assert re.search(rf"\s{attribute}(?=[\s>])", video), attribute
+    assert "autoplay" not in video
+    assert 'preload="metadata"' in video
+    assert f'poster="{detail.media["fanart"][0]}"' in video
+    assert 'aria-label="Vidéo de Sonic the Hedgehog"' in video
+    assert f'<source src="{detail.media["video"][0]}" type="video/mp4">' in html
+
+
+@pytest.mark.django_db
+def test_game_page_video_controls_are_hidden_until_the_script_runs(client: Client) -> None:
+    """The screen figure holds the video and a hidden labelled group with the two buttons."""
+    game_id = _full_game()
+
+    html = _html(client, f"/jeux/{game_id}/")
+    figure_tag = _only_tag(html, "figure", "data-game-video")
+    start = html.index(figure_tag)
+    figure = html[start : html.index("</figure>", start)]
+    captions = _tags(figure, "div", "game-screen-controls")
+
+    assert _has_class(figure_tag, "game-screen")
+    assert "<video" in figure
+    assert len(captions) == 1
+    assert re.search(r"\shidden(?=[\s>=])", captions[0])
+    assert 'role="group"' in captions[0]
+    assert 'aria-label="Commandes de la vidéo"' in captions[0]
+    assert "<figcaption" not in figure
+    sound = re.search(
+        r"(<button\b[^>]*\bdata-video-sound\b[^>]*>)\s*Activer le son\s*</button>", figure
+    )
+    toggle = re.search(r"(<button\b[^>]*\bdata-video-toggle\b[^>]*>)\s*Pause\s*</button>", figure)
+    assert sound is not None
+    assert toggle is not None
+    assert 'type="button"' in sound.group(1)
+    assert 'type="button"' in toggle.group(1)
+
+
+@pytest.mark.django_db
+def test_game_page_video_has_no_poster_without_fanart(client: Client) -> None:
+    """Without a fanart the video has no poster attribute."""
+    game_id = _full_game(media=[_media("video", MP4, "mp4")])
+
+    html = _html(client, f"/jeux/{game_id}/")
+    videos = _tags(html, "video")
+
+    assert len(videos) == 1
+    assert "poster" not in videos[0]
+    assert "game-fanart" not in html
+
+
+@pytest.mark.django_db
+def test_game_page_loads_the_video_script_only_with_a_video(client: Client) -> None:
+    """game-video.js is loaded once, deferred, in the head with a video, and not without one."""
+    with_video = _full_game()
+    no_video_media = [_media(*spec) for spec in ALL_MEDIA_SPEC if spec[0] != "video"]
+    without_video = _full_game(media=no_video_media, screenscraper_id=4, title="Muet")
+
+    html_with = _html(client, f"/jeux/{with_video}/")
+    html_without = _html(client, f"/jeux/{without_video}/")
+    match = VIDEO_SCRIPT.search(html_with)
+
+    assert match is not None
+    assert match.start() < html_with.index("</head>")
+    assert html_with.count("game-video.js") == 1
+    assert "game-video.js" not in html_without
+    assert "data-game-video" not in html_without
+    assert "<video" not in html_without
+
+
+@pytest.mark.django_db
+def test_game_page_video_poster_and_script_are_local(client: Client) -> None:
+    """The video source, its poster and the video script are local; no src or poster is remote."""
+    game_id = _full_game()
+
+    html = _html(client, f"/jeux/{game_id}/")
+
+    assert re.search(r'<video\b[^>]*\bposter="/media/games/media/[0-9a-f]{32}\.jpg"', html)
+    assert VIDEO_SCRIPT.search(html)
+    remote = r'<(?:img|source|video|script)\b[^>]*\b(?:src|poster)="((?:https?:)?//[^"]*)"'
+    assert re.findall(remote, html) == []
+
+
+@pytest.mark.django_db
+def test_game_page_escapes_the_title_in_the_video_label_and_still_alt(client: Client) -> None:
+    """A script in the title is escaped in the video aria-label and in a still's alt text."""
+    game_id = _full_game(title=XSS, media=[*_stills("screenshot"), _media("video", MP4, "mp4")])
+    reviews_services.create_review(game_id=game_id, scores={"jouabilite": 5})
+
+    html = _html(client, f"/jeux/{game_id}/")
+
+    assert XSS not in html
+    assert f'aria-label="Vidéo de {ESCAPED_XSS}"' in _tags(html, "video")[0]
+    assert f'alt="Capture d&#x27;écran de {ESCAPED_XSS}"' in html
+    assert len(_tags(html, "figure", "game-still")) == 1
+
+
+@pytest.mark.django_db
+def test_game_page_title_quotes_stay_inside_the_video_label_and_still_alt(client: Client) -> None:
+    """A title with quotes cannot break out of the video aria-label or a leftover still's alt."""
+    game_id = _full_game(
+        title='x" onerror="alert(1)', media=[*_stills("screenshot"), _media("video", MP4, "mp4")]
+    )
+    escaped = "x&quot; onerror=&quot;alert(1)"
+
+    html = _html(client, f"/jeux/{game_id}/")
+
+    assert 'onerror="alert(1)' not in html
+    assert f'aria-label="Vidéo de {escaped}"' in _tags(html, "video")[0]
+    leftover_start = html.index(_tags(html, "li", "game-still")[0])
+    leftover = html[leftover_start : html.index("</li>", leftover_start)]
+    assert f'alt="Capture d&#x27;écran de {escaped}"' in leftover
+
+
+def test_game_video_script_is_found_by_the_static_finders() -> None:
+    """static/js/game-video.js exists, the static finders find it and it is served at /static/."""
+    found = finders.find("js/game-video.js")
+
+    assert isinstance(found, str)
+    assert Path(found).is_file()
+    assert static("js/game-video.js") == "/static/js/game-video.js"
+
+
+def test_game_video_script_targets_the_template_hooks() -> None:
+    """The script targets the hooks the game page renders and holds no remote URL."""
+    found = finders.find("js/game-video.js")
+    assert isinstance(found, str)
+
+    source = Path(found).read_text(encoding="utf-8")
+
+    for hook in (
+        "[data-game-video]",
+        ".game-screen-controls",
+        "[data-video-sound]",
+        "[data-video-toggle]",
+    ):
+        assert hook in source
+    assert re.findall(r"https?://", source) == []
 
 
 # admin
