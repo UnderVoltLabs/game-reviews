@@ -4,6 +4,9 @@
   "use strict";
 
   const STORAGE_KEY = "undervolt-video-sound";
+  // Game trailers are mastered loud: the page plays them well below full volume, faded in.
+  const VOLUME = 0.25;
+  const FADE_MS = 1500;
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   // Read the visitor's saved sound choice: "on", "off" or null.
@@ -42,10 +45,33 @@
     // The saved choice decides the sound until the visitor changes it; silence only if asked.
     video.muted = savedSound() === "off";
 
+    // Turn the sound on from silence up to VOLUME over FADE_MS, never with a blast.
+    let fadeFrame = 0;
+    const unmuteGently = () => {
+      window.cancelAnimationFrame(fadeFrame);
+      video.volume = 0;
+      video.muted = false;
+      const started = performance.now();
+      const step = (now) => {
+        const progress = Math.min((now - started) / FADE_MS, 1);
+        video.volume = VOLUME * progress;
+        if (progress < 1) {
+          fadeFrame = window.requestAnimationFrame(step);
+        }
+      };
+      fadeFrame = window.requestAnimationFrame(step);
+    };
+
     // Keep the button labels in step with the video state.
+    // The fade fires volumechange on every frame, so only write a label when it changes.
+    const setLabel = (button, label) => {
+      if (button.textContent !== label) {
+        button.textContent = label;
+      }
+    };
     const render = () => {
-      soundButton.textContent = video.muted ? "Activer le son" : "Couper le son";
-      toggleButton.textContent = video.paused ? "Lecture" : "Pause";
+      setLabel(soundButton, video.muted ? "Activer le son" : "Couper le son");
+      setLabel(toggleButton, video.paused ? "Lecture" : "Pause");
     };
 
     // A broken or unsupported file: give the native controls back and drop the custom ones.
@@ -76,7 +102,7 @@
         if (controls.contains(event.target) || savedSound() === "off" || video.paused) {
           return;
         }
-        video.muted = false;
+        unmuteGently();
       };
       document.addEventListener("click", unmute, true);
       document.addEventListener("keydown", unmute, true);
@@ -85,9 +111,14 @@
     // Start playback, with the sound when allowed; only an autoplay refusal falls back to muted.
     const start = async (withSound) => {
       pausedByVisitor = false;
+      // Start silent: the sound fades in once the browser accepted playback with sound.
+      video.volume = 0;
       video.muted = !withSound;
       try {
         await video.play();
+        if (withSound) {
+          unmuteGently();
+        }
       } catch (error) {
         // No playable source (a source error may have fired before this script ran).
         if (error.name === "NotSupportedError") {
@@ -110,10 +141,15 @@
     };
 
     soundButton.addEventListener("click", async () => {
-      video.muted = !video.muted;
-      saveSound(video.muted ? "off" : "on");
-      if (video.paused && !video.muted && !pausedByVisitor && !reduceMotion.matches) {
+      const turnOn = video.muted;
+      saveSound(turnOn ? "on" : "off");
+      if (!turnOn) {
+        window.cancelAnimationFrame(fadeFrame);
+        video.muted = true;
+      } else if (video.paused && !pausedByVisitor && !reduceMotion.matches) {
         await start(true);
+      } else {
+        unmuteGently();
       }
       render();
     });

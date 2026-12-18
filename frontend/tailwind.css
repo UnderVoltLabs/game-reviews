@@ -498,16 +498,19 @@
     color: var(--color-text);
   }
 
-  /* Game page hero: the fanart is a cold duotone (grey, dimmed, tinted cyan), seen through a
-     band at the top, then darkened by a gradient to bg that is 88% opaque where the text starts
-     (the band's foot). With a video, from 64rem, the screen sits beside the text and the
-     gradient runs left to right instead (see below). Worst case (pure white fanart): text-soft
-     11:1, white 16:1. */
+  /* Game page hero: the fanart is the hero's background and must read as one: a cold duotone
+     (grey, 60% brightness, tinted cyan), darkened only behind the text. Stacked: a tall band
+     at the top where it is almost bare, then a bg veil that reaches 78% where the text starts
+     (the band's foot). With a video, from 64rem, the screen sits beside the text: a light veil
+     plus a plate behind the text column only, so the fanart is lit around the screen (see
+     below). Worst case (pure white fanart, #6BCCEF after the duotone): at least 78% bg under
+     any text, so white 13.5:1, text-soft 9:1, cyan 10.3:1. */
   .game-hero {
-    padding: 1.5rem;
+    --hero-pad: 1.5rem;
+    padding: var(--hero-pad);
   }
   .game-hero:has(.game-fanart) {
-    --band: clamp(7rem, 24vw, 12rem);
+    --band: clamp(9rem, 30vw, 14rem);
     padding-top: var(--band);
   }
   .game-hero > * {
@@ -520,8 +523,10 @@
     z-index: 0;
     width: calc(100% - 2px);
     height: calc(100% - 2px);
-    filter: grayscale(1) contrast(1.1) brightness(0.5) sepia(1) hue-rotate(150deg) saturate(2);
+    filter: grayscale(1) contrast(1.1) brightness(0.6) sepia(1) hue-rotate(150deg) saturate(2);
   }
+  /* The 78% stop sits a little above the band's foot: the veil starts 1px down (inset) and
+     the text starts exactly at the foot */
   .game-hero:has(.game-fanart)::after {
     content: "";
     position: absolute;
@@ -529,10 +534,10 @@
     z-index: 1;
     background: linear-gradient(
       to bottom,
-      rgb(0 3 8 / 0.2),
-      rgb(0 3 8 / 0.6) calc(var(--band) * 0.6),
-      rgb(0 3 8 / 0.88) var(--band),
-      rgb(0 3 8 / 0.92)
+      rgb(0 3 8 / 0.05),
+      rgb(0 3 8 / 0.2) calc(var(--band) * 0.55),
+      rgb(0 3 8 / 0.78) calc(var(--band) - 0.25rem),
+      rgb(0 3 8 / 0.82)
     );
     pointer-events: none;
   }
@@ -665,29 +670,59 @@
 
   @media (width >= 40rem) {
     .game-hero {
-      padding-inline: 2rem;
-      padding-bottom: 2rem;
+      --hero-pad: 2rem;
     }
   }
-  /* With a video: text and screen side by side, no band; the gradient runs left to right, 86%
-     or more under the text column (which ends at 44%), 45% at the right edge so the fanart
-     shows around the screen */
+  /* With a video: text and screen side by side, no band. The fanart is lit around the screen:
+     a light veil left to right (30% up to 46%, past the text column's end at 44%, 12% from
+     64%), and a bg plate at 70% behind the text column only. The plate meets the hero's left
+     edge (inside the 1px border), overhangs the text by 2rem above and below and crosses the
+     gap to the screen, its edges faded over that overhang (a mask, no blur). Under the text:
+     1 - 0.7 x 0.7 = 79% bg at least (82% at the left edge). */
   @media (width >= 64rem) {
     .game-hero:has(.game-screen) {
-      padding: 2.5rem;
+      --hero-pad: 2.5rem;
+      padding: var(--hero-pad);
     }
     .game-hero:has(.game-screen)::after {
       background: linear-gradient(
         to right,
-        rgb(0 3 8 / 0.92),
-        rgb(0 3 8 / 0.86) 48%,
-        rgb(0 3 8 / 0.45)
+        rgb(0 3 8 / 0.4),
+        rgb(0 3 8 / 0.3) 46%,
+        rgb(0 3 8 / 0.12) 64%
       );
     }
     .game-hero:has(.game-screen) .game-hero-body {
+      --gap: 2.5rem;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
       align-items: center;
-      gap: 2.5rem;
+      gap: var(--gap);
+    }
+    .game-hero:has(.game-fanart):has(.game-screen) .game-hero-text {
+      position: relative;
+      isolation: isolate;
+    }
+    .game-hero:has(.game-fanart):has(.game-screen) .game-hero-text::before {
+      --feather: 2rem; /* under the 2.5rem padding: never covers the hero's border */
+      content: "";
+      position: absolute;
+      z-index: -1;
+      top: calc(-1 * var(--feather));
+      bottom: calc(-1 * var(--feather));
+      left: calc(1px - var(--hero-pad));
+      right: calc(-1 * var(--gap));
+      background-color: rgb(0 3 8 / 0.7);
+      mask:
+        linear-gradient(
+          to bottom,
+          transparent,
+          #000 var(--feather),
+          #000 calc(100% - var(--feather)),
+          transparent
+        ),
+        linear-gradient(to right, #000 calc(100% - var(--gap)), transparent);
+      mask-composite: intersect;
+      pointer-events: none;
     }
     .game-hero:has(.game-screen) .game-title {
       font-size: clamp(1.5rem, 1.2vw + 1.1rem, 2.25rem);
