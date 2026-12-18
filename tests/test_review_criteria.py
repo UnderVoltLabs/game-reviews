@@ -1,17 +1,20 @@
+import importlib
 from datetime import date
 from decimal import Decimal
 from typing import Any
 
 import pytest
+from django.apps import apps as django_apps
 from django.contrib.auth.models import User
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import Client
 
 from modules.filters import services as filters_services
 from modules.games import services as games_services
 from modules.reviews import services as reviews_services
-from modules.reviews.models import Criterion, CriterionScore
+from modules.reviews.models import Criterion, CriterionScore, Review
 
 SLUGS = [
     "graphismes",
@@ -29,6 +32,7 @@ NAMES = [
     "Durée de vie",
     "Tenue dans le temps",
 ]
+SEEDED_WEIGHTS = [1, 1, 1, 3, 1, 2]
 XSS = "<script>alert(1)</script>"
 ESCAPED_XSS = "&lt;script&gt;alert(1)&lt;/script&gt;"
 ADD_URL = "/admin/reviews/review/add/"
@@ -96,19 +100,19 @@ def test_compute_score_accepts_a_generator() -> None:
 
 @pytest.mark.django_db
 def test_create_review_with_several_criteria_has_a_decimal_score() -> None:
-    """Several criteria give the rounded mean, and one row per given criterion."""
+    """Several weight-1 criteria give the rounded mean, and one row per given criterion."""
     game_id = _game()
 
     review = reviews_services.create_review(
         game_id=game_id,
-        scores={"jouabilite": 7, "bande-son": 8, "graphismes": 8, "animation": None},
+        scores={"duree-de-vie": 7, "bande-son": 8, "graphismes": 8, "animation": None},
     )
 
     assert review.score == Decimal("7.7")
     rows = dict(
         CriterionScore.objects.filter(review_id=review.pk).values_list("criterion__slug", "score")
     )
-    assert rows == {"jouabilite": 7, "bande-son": 8, "graphismes": 8, "animation": None}
+    assert rows == {"duree-de-vie": 7, "bande-son": 8, "graphismes": 8, "animation": None}
     assert reviews_services.latest_review_cards()[0].score == Decimal("7.7")
 
 
@@ -122,23 +126,24 @@ def test_create_review_defaults_published_on_to_today() -> None:
 
 @pytest.mark.django_db
 def test_create_review_accepts_criterion_bounds_0_and_10() -> None:
-    """Criterion scores 0 and 10 are accepted."""
+    """Criterion scores 0 and 10 are accepted (jouabilite 0 counts three times)."""
     review = reviews_services.create_review(
         game_id=_game(), scores={"jouabilite": 0, "bande-son": 10}
     )
 
-    assert review.score == Decimal("5.0")
+    assert review.score == Decimal("2.5")
     assert _counts() == (1, 2)
 
 
 @pytest.mark.django_db
 def test_create_review_with_every_criterion() -> None:
-    """All six criteria can be scored at once."""
+    """All six criteria can be scored at once; the score is their weighted mean."""
     review = reviews_services.create_review(
         game_id=_game(), scores=dict(zip(SLUGS, range(1, 7), strict=True))
     )
 
-    assert review.score == Decimal("3.5")
+    # (1 + 2 + 3 + 4 * 3 + 5 + 6 * 2) / 9 = 3.888...
+    assert review.score == Decimal("3.9")
     assert _counts() == (1, 6)
 
 
@@ -201,8 +206,9 @@ def test_recompute_score_after_a_criterion_changes() -> None:
     )
     CriterionScore.objects.filter(review_id=review.pk, criterion__slug="bande-son").update(score=10)
 
-    assert reviews_services.recompute_score(review_id=review.pk) == Decimal("8.5")
-    assert reviews_services.latest_review_cards()[0].score == Decimal("8.5")
+    # (7 * 3 + 10) / 4 = 7.75, rounded half up.
+    assert reviews_services.recompute_score(review_id=review.pk) == Decimal("7.8")
+    assert reviews_services.latest_review_cards()[0].score == Decimal("7.8")
 
 
 @pytest.mark.django_db
@@ -329,12 +335,12 @@ def test_home_featured_and_card_show_a_decimal_score(client: Client) -> None:
     """The featured review and a grid card show "7,5" to people and 7.5 to the CSS."""
     reviews_services.create_review(
         game_id=_game("Ancien"),
-        scores={"jouabilite": 7, "bande-son": 8},
+        scores={"graphismes": 7, "bande-son": 8},
         published_on=date(2026, 1, 1),
     )
     reviews_services.create_review(
         game_id=_game("Nouveau"),
-        scores={"jouabilite": 8, "bande-son": 7},
+        scores={"graphismes": 8, "bande-son": 7},
         published_on=date(2026, 6, 1),
     )
 
@@ -364,7 +370,7 @@ def test_game_page_shows_decimal_score_and_criteria(client: Client) -> None:
     """The game page shows the decimal score, each criterion's score and N/A for the rest."""
     game_id = _game()
     reviews_services.create_review(
-        game_id=game_id, scores={"jouabilite": 7, "bande-son": 8, "animation": None}
+        game_id=game_id, scores={"graphismes": 7, "bande-son": 8, "animation": None}
     )
 
     response = client.get(f"/jeux/{game_id}/")
@@ -374,12 +380,13 @@ def test_game_page_shows_decimal_score_and_criteria(client: Client) -> None:
     assert 'aria-label="Note : 7,5 sur 10"' in html
     assert 'style="--score: 7.5"' in html
     assert html.count('<div class="criterion">') == 6
-    assert '<dt class="label">Jouabilité</dt>' in html
+    assert '<dt class="label">Graphismes</dt>' in html
     assert '<dt class="label">Bande-son</dt>' in html
     assert '<span class="criterion-gauge" style="--score: 7" aria-hidden="true">' in html
     assert '<span class="criterion-score">8<span class="sr-only"> sur 10</span>' in html
     assert html.count('<dd class="criterion-value criterion-na">Non applicable</dd>') == 4
-    names_at = [html.index(f'<dt class="label">{name}</dt>') for name in NAMES]
+    # Weighted criteria carry a coefficient after their name, so match the opening only.
+    names_at = [html.index(f'<dt class="label">{name}') for name in NAMES]
     assert names_at == sorted(names_at)
 
 
@@ -426,7 +433,7 @@ def test_game_page_escapes_a_criterion_name(client: Client) -> None:
 @pytest.mark.django_db
 def test_filters_bounds_with_a_decimal_score() -> None:
     """A 7.5 review is kept by note_min=7 and note_max=7 (whole unit), dropped by 6 and 8."""
-    reviews_services.create_review(game_id=_game("Demi"), scores={"jouabilite": 7, "bande-son": 8})
+    reviews_services.create_review(game_id=_game("Demi"), scores={"graphismes": 7, "bande-son": 8})
 
     def titles(*, min_score: int | None = None, max_score: int | None = None) -> list[str]:
         """Return the titles of the cards filtered by the given bounds."""
@@ -446,7 +453,7 @@ def test_filters_bounds_with_a_decimal_score() -> None:
 @pytest.mark.django_db
 def test_filters_view_with_a_decimal_score(client: Client) -> None:
     """The filter page keeps a 7.5 review for note_min=7 and drops it for note_max=6."""
-    reviews_services.create_review(game_id=_game("Demi"), scores={"jouabilite": 7, "bande-son": 8})
+    reviews_services.create_review(game_id=_game("Demi"), scores={"graphismes": 7, "bande-son": 8})
 
     assert len(filters_services.search({"note_min": "7"}).cards) == 1
     assert len(filters_services.search({"note_max": "6"}).cards) == 0
@@ -462,7 +469,7 @@ def test_filters_sort_decimal_scores() -> None:
     """Sorting by score orders decimal scores correctly."""
     reviews_services.create_review(game_id=_game("Sept"), scores={"jouabilite": 7})
     reviews_services.create_review(
-        game_id=_game("SeptDemi"), scores={"jouabilite": 7, "bande-son": 8}
+        game_id=_game("SeptDemi"), scores={"graphismes": 7, "bande-son": 8}
     )
     reviews_services.create_review(game_id=_game("Huit"), scores={"jouabilite": 8})
 
@@ -549,7 +556,7 @@ def test_admin_add_form_shows_one_row_per_criterion(client: Client) -> None:
 
 @pytest.mark.django_db
 def test_admin_add_creates_review_with_computed_score(client: Client) -> None:
-    """Posting the add form with some scores creates the review with the computed mean."""
+    """Posting the add form with some scores creates the review with the weighted mean."""
     game_id = _game()
     _superuser(client)
     scores = ["7", "", "8", "8", "", ""]
@@ -559,7 +566,8 @@ def test_admin_add_creates_review_with_computed_score(client: Client) -> None:
     assert response.status_code == 302
     card = reviews_services.latest_review_cards()[0]
     assert card.game_id == game_id
-    assert card.score == Decimal("7.7")
+    # (7 + 8 + 8 * 3) / 5: jouabilite counts three times.
+    assert card.score == Decimal("7.8")
     gauges = reviews_services.game_page(game_id=game_id).criteria
     assert {gauge.slug: gauge.score for gauge in gauges if gauge.score is not None} == {
         "graphismes": 7,
@@ -788,3 +796,497 @@ def test_home_without_reviews_has_no_featured_criteria(client: Client) -> None:
     html = client.get("/").content.decode()
 
     assert "featured-criteria" not in html
+
+
+# weights
+
+
+def _weight_dt(name: str, weight: int) -> str:
+    """Return the criterion <dt> the templates print for a weight above 1."""
+    return (
+        f'<dt class="label">{name} <span class="criterion-weight" aria-hidden="true">'
+        f'×{weight}</span><span class="sr-only">, coefficient {weight}</span></dt>'
+    )
+
+
+def _set_weight(slug: str, weight: int) -> None:
+    """Change a criterion's weight directly, without recomputing any score."""
+    Criterion.objects.filter(slug=slug).update(weight=weight)
+
+
+def _score(review_id: int) -> Decimal:
+    """Return a review's stored score."""
+    return Review.objects.get(pk=review_id).score
+
+
+def test_compute_score_weighted_mean() -> None:
+    """Each scored criterion counts as many times as its weight."""
+    score = reviews_services.compute_score(values=[9, 9, 9, 4, 7, 5], weights=SEEDED_WEIGHTS)
+
+    # (9 + 9 + 9 + 4 * 3 + 7 + 5 * 2) / 9 = 6.222...
+    assert score == Decimal("6.2")
+    assert score.as_tuple().exponent == -1
+
+
+def test_compute_score_excludes_not_applicable_with_its_weight() -> None:
+    """A None value drops out of the mean together with its weight."""
+    assert reviews_services.compute_score(values=[None, 8], weights=[3, 1]) == Decimal("8.0")
+    # (4 * 3 + 9) / 4 = 5.25, rounded half up; the weight 2 of the N/A value is not counted.
+    assert reviews_services.compute_score(values=[4, None, 9], weights=[3, 2, 1]) == Decimal("5.3")
+
+
+@pytest.mark.parametrize(
+    ("values", "weights", "expected"),
+    [
+        ([7, 8], [1, 1], Decimal("7.5")),
+        ([7, 8], [1, 3], Decimal("7.8")),
+        ([7, 8], [3, 1], Decimal("7.3")),
+        ([0, 10], [10, 1], Decimal("0.9")),
+        ([10, 0], [10, 1], Decimal("9.1")),
+        ([0, 0], [10, 10], Decimal("0.0")),
+        ([10, 10], [1, 10], Decimal("10.0")),
+        ([6], [10], Decimal("6.0")),
+    ],
+)
+def test_compute_score_explicit_weights(
+    values: list[int], weights: list[int], expected: Decimal
+) -> None:
+    """Explicit weights give the weighted mean, rounded half up to one decimal."""
+    assert reviews_services.compute_score(values=values, weights=weights) == expected
+
+
+def test_compute_score_accepts_generator_weights() -> None:
+    """Weights may be any iterable, a one-shot generator included."""
+    weights = (weight for weight in (1, 3))
+
+    assert reviews_services.compute_score(values=[7, 8], weights=weights) == Decimal("7.8")
+
+
+@pytest.mark.parametrize(
+    ("values", "weights"),
+    [([7, 8], [1]), ([7], [1, 2]), ([None], []), ([], [1])],
+)
+def test_compute_score_rejects_a_length_mismatch(
+    values: list[int | None], weights: list[int]
+) -> None:
+    """Values and weights of different lengths raise ValueError."""
+    with pytest.raises(ValueError):
+        reviews_services.compute_score(values=values, weights=weights)
+
+
+def test_compute_score_weighted_with_nothing_scored_is_rejected() -> None:
+    """With weights but every value N/A, compute_score raises the French ValidationError."""
+    with pytest.raises(ValidationError) as error:
+        reviews_services.compute_score(values=[None, None], weights=[3, 2])
+
+    assert error.value.messages == [AT_LEAST_ONE]
+
+
+@pytest.mark.django_db
+def test_migration_seeded_the_weights() -> None:
+    """Migration 0003 gives jouabilite 3, tenue-dans-le-temps 2 and the others 1."""
+    assert list(Criterion.objects.values_list("slug", "weight")) == list(
+        zip(SLUGS, SEEDED_WEIGHTS, strict=True)
+    )
+
+
+@pytest.mark.django_db
+def test_migration_recomputes_existing_scores() -> None:
+    """Migration 0003's data step sets the weights and turns stored scores into weighted means."""
+    Criterion.objects.update(weight=1)
+    review = reviews_services.create_review(
+        game_id=_game(), scores={"jouabilite": 4, "graphismes": 8, "tenue-dans-le-temps": 2}
+    )
+    unscored = reviews_services.create_review(game_id=_game("Vide"), scores={"jouabilite": 6})
+    CriterionScore.objects.filter(review_id=unscored.pk).update(score=None)
+    assert _score(review.pk) == Decimal("4.7")
+
+    migration = importlib.import_module("modules.reviews.migrations.0003_criterion_weight")
+    migration.weigh_and_recompute(django_apps, None)
+
+    assert list(Criterion.objects.values_list("weight", flat=True)) == SEEDED_WEIGHTS
+    # (4 * 3 + 8 + 2 * 2) / 6 = 4.0
+    assert _score(review.pk) == Decimal("4.0")
+    assert _score(unscored.pk) == Decimal("6.0")
+
+
+@pytest.mark.django_db
+def test_create_review_uses_the_criterion_weights() -> None:
+    """create_review stores the weighted mean of the given criteria."""
+    review = reviews_services.create_review(
+        game_id=_game(), scores=dict(zip(SLUGS, [9, 9, 9, 4, 7, 5], strict=True))
+    )
+
+    assert review.score == Decimal("6.2")
+    assert _score(review.pk) == Decimal("6.2")
+
+
+@pytest.mark.django_db
+def test_create_review_drops_a_not_applicable_weighted_criterion() -> None:
+    """A weighted criterion left N/A does not weigh on the score."""
+    review = reviews_services.create_review(
+        game_id=_game(),
+        scores={"jouabilite": None, "graphismes": 8, "tenue-dans-le-temps": 5},
+    )
+
+    # (8 + 5 * 2) / 3 = 6.0
+    assert review.score == Decimal("6.0")
+
+
+@pytest.mark.django_db
+def test_recompute_score_follows_a_new_weight() -> None:
+    """recompute_score reads the criterion's current weight."""
+    review = reviews_services.create_review(
+        game_id=_game(), scores={"jouabilite": 4, "graphismes": 8}
+    )
+    assert review.score == Decimal("5.0")
+
+    _set_weight("jouabilite", 1)
+
+    assert reviews_services.recompute_score(review_id=review.pk) == Decimal("6.0")
+    assert _score(review.pk) == Decimal("6.0")
+
+
+@pytest.mark.django_db
+def test_recompute_all_scores_after_a_weight_change() -> None:
+    """recompute_all_scores updates every review to the new weights and returns their count."""
+    first = reviews_services.create_review(
+        game_id=_game("Un"), scores={"jouabilite": 4, "graphismes": 8}
+    )
+    second = reviews_services.create_review(
+        game_id=_game("Deux"), scores={"jouabilite": 10, "bande-son": 2}
+    )
+    untouched = reviews_services.create_review(
+        game_id=_game("Trois"), scores={"graphismes": 3, "animation": 4}
+    )
+    assert (first.score, second.score, untouched.score) == (
+        Decimal("5.0"),
+        Decimal("8.0"),
+        Decimal("3.5"),
+    )
+
+    _set_weight("jouabilite", 1)
+
+    assert reviews_services.recompute_all_scores() == 3
+    assert _score(first.pk) == Decimal("6.0")
+    assert _score(second.pk) == Decimal("6.0")
+    assert _score(untouched.pk) == Decimal("3.5")
+
+
+@pytest.mark.django_db
+def test_recompute_all_scores_without_reviews_returns_zero() -> None:
+    """With no review, recompute_all_scores does nothing and returns 0."""
+    assert reviews_services.recompute_all_scores() == 0
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("weight", [1, 10])
+def test_criterion_weight_bounds_1_and_10_are_valid(weight: int) -> None:
+    """Weights 1 and 10 pass model validation."""
+    Criterion(name="Multijoueur", slug="multijoueur", weight=weight).full_clean()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("weight", [0, 11])
+def test_criterion_weight_out_of_range_fails_validation(weight: int) -> None:
+    """Weights 0 and 11 fail model validation on the weight field."""
+    with pytest.raises(ValidationError) as error:
+        Criterion(name="Multijoueur", slug="multijoueur", weight=weight).full_clean()
+
+    assert "weight" in error.value.message_dict
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("weight", [0, 11])
+def test_criterion_weight_out_of_range_is_refused_by_the_database(weight: int) -> None:
+    """The database CheckConstraint refuses weights 0 and 11 written past validation."""
+    with pytest.raises(IntegrityError), transaction.atomic():
+        _set_weight("graphismes", weight)
+
+    assert Criterion.objects.get(slug="graphismes").weight == 1
+
+
+@pytest.mark.django_db
+def test_review_criteria_carry_the_weights() -> None:
+    """review_criteria gives each criterion its weight, scored or not."""
+    review = reviews_services.create_review(game_id=_game(), scores={"graphismes": 6})
+
+    gauges = reviews_services.review_criteria(review_id=review.pk)
+
+    assert [(gauge.slug, gauge.weight) for gauge in gauges] == list(
+        zip(SLUGS, SEEDED_WEIGHTS, strict=True)
+    )
+
+
+@pytest.mark.django_db
+def test_top_criteria_carry_the_weights() -> None:
+    """top_criteria gives each returned criterion its weight; weights do not change the order."""
+    review = reviews_services.create_review(
+        game_id=_game(),
+        scores={"graphismes": 9, "jouabilite": 8, "tenue-dans-le-temps": 7, "animation": 2},
+    )
+
+    top = reviews_services.top_criteria(review_id=review.pk)
+
+    assert top == [
+        reviews_services.CriterionGauge(name="Graphismes", slug="graphismes", score=9, weight=1),
+        reviews_services.CriterionGauge(name="Jouabilité", slug="jouabilite", score=8, weight=3),
+        reviews_services.CriterionGauge(
+            name="Tenue dans le temps", slug="tenue-dans-le-temps", score=7, weight=2
+        ),
+    ]
+
+
+@pytest.mark.django_db
+def test_game_page_shows_the_criterion_weights(client: Client) -> None:
+    """The game page marks weighted criteria with ×N and a coefficient for screen readers."""
+    game_id = _game()
+    reviews_services.create_review(game_id=game_id, scores={"jouabilite": 8, "graphismes": 6})
+
+    html = client.get(f"/jeux/{game_id}/").content.decode()
+
+    assert _weight_dt("Jouabilité", 3) in html
+    assert _weight_dt("Tenue dans le temps", 2) in html
+    assert html.count('class="criterion-weight"') == 2
+    assert html.count(", coefficient ") == 2
+    for name in ("Graphismes", "Animation", "Bande-son", "Durée de vie"):
+        assert f'<dt class="label">{name}</dt>' in html
+
+
+@pytest.mark.django_db
+def test_game_page_shows_a_weight_of_10(client: Client) -> None:
+    """A criterion weighted 10 shows ×10 and coefficient 10."""
+    _set_weight("graphismes", 10)
+    game_id = _game()
+    reviews_services.create_review(game_id=game_id, scores={"graphismes": 6})
+
+    html = client.get(f"/jeux/{game_id}/").content.decode()
+
+    assert _weight_dt("Graphismes", 10) in html
+
+
+@pytest.mark.django_db
+def test_home_featured_shows_the_criterion_weights(client: Client) -> None:
+    """A weighted criterion among the featured three shows ×3; weight-1 criteria show none."""
+    reviews_services.create_review(
+        game_id=_game(),
+        scores={"jouabilite": 9, "graphismes": 8, "animation": 7, "bande-son": 2},
+    )
+
+    html = client.get("/").content.decode()
+
+    assert _weight_dt("Jouabilité", 3) in html
+    assert html.count('class="criterion-weight"') == 1
+    assert html.count(", coefficient 3") == 1
+    assert '<dt class="label">Graphismes</dt>' in html
+    assert '<dt class="label">Animation</dt>' in html
+
+
+@pytest.mark.django_db
+def test_home_featured_with_only_weight_1_criteria_shows_no_weight(client: Client) -> None:
+    """When the featured three all weigh 1, no weight mark is shown."""
+    reviews_services.create_review(
+        game_id=_game(),
+        scores={"graphismes": 9, "animation": 8, "bande-son": 7, "jouabilite": 2},
+    )
+
+    html = client.get("/").content.decode()
+
+    assert html.count('<div class="criterion">') == 3
+    assert "criterion-weight" not in html
+    assert "coefficient" not in html
+
+
+def _criterion_data(criterion: Criterion, **changes: str) -> dict[str, str]:
+    """Build the POST data of the criterion change form, with some fields changed."""
+    data = {
+        "name": criterion.name,
+        "slug": criterion.slug,
+        "position": str(criterion.position),
+        "weight": str(criterion.weight),
+        "_save": "Enregistrer",
+    }
+    return {**data, **changes}
+
+
+def _changelist_data(weights: dict[str, str]) -> dict[str, str]:
+    """Build the POST data of the criterion changelist, with some weights changed by slug."""
+    criteria = list(Criterion.objects.all())
+    data = {
+        "form-TOTAL_FORMS": str(len(criteria)),
+        "form-INITIAL_FORMS": str(len(criteria)),
+        "form-MIN_NUM_FORMS": "0",
+        "form-MAX_NUM_FORMS": "1000",
+        "_save": "Enregistrer",
+    }
+    for index, criterion in enumerate(criteria):
+        data[f"form-{index}-id"] = str(criterion.pk)
+        data[f"form-{index}-position"] = str(criterion.position)
+        data[f"form-{index}-weight"] = weights.get(criterion.slug, str(criterion.weight))
+    return data
+
+
+@pytest.mark.django_db
+def test_admin_criterion_change_form_weight_recomputes_scores(client: Client) -> None:
+    """Changing a weight in the criterion change form recomputes every review's score."""
+    review = reviews_services.create_review(
+        game_id=_game(), scores={"jouabilite": 4, "graphismes": 8}
+    )
+    other = reviews_services.create_review(
+        game_id=_game("Autre"), scores={"jouabilite": 10, "bande-son": 2}
+    )
+    criterion = Criterion.objects.get(slug="jouabilite")
+    _superuser(client)
+
+    response = client.post(
+        f"/admin/reviews/criterion/{criterion.pk}/change/",
+        _criterion_data(criterion, weight="1"),
+    )
+
+    assert response.status_code == 302
+    assert Criterion.objects.get(slug="jouabilite").weight == 1
+    assert _score(review.pk) == Decimal("6.0")
+    assert _score(other.pk) == Decimal("6.0")
+
+
+@pytest.mark.django_db
+def test_admin_criterion_change_without_new_weight_keeps_scores(client: Client) -> None:
+    """Saving a criterion with its weight unchanged does not recompute the scores."""
+    review = reviews_services.create_review(game_id=_game(), scores={"jouabilite": 4})
+    Review.objects.filter(pk=review.pk).update(score=Decimal("9.9"))
+    criterion = Criterion.objects.get(slug="jouabilite")
+    _superuser(client)
+
+    response = client.post(
+        f"/admin/reviews/criterion/{criterion.pk}/change/",
+        _criterion_data(criterion, position="7"),
+    )
+
+    assert response.status_code == 302
+    assert Criterion.objects.get(slug="jouabilite").position == 7
+    assert _score(review.pk) == Decimal("9.9")
+
+
+@pytest.mark.django_db
+def test_admin_criterion_changelist_weight_recomputes_scores(client: Client) -> None:
+    """Changing a weight through the changelist's editable column recomputes the scores."""
+    review = reviews_services.create_review(
+        game_id=_game(), scores={"jouabilite": 4, "graphismes": 8}
+    )
+    _superuser(client)
+
+    response = client.post("/admin/reviews/criterion/", _changelist_data({"graphismes": "5"}))
+
+    assert response.status_code == 302
+    assert Criterion.objects.get(slug="graphismes").weight == 5
+    # (4 * 3 + 8 * 5) / 8 = 6.5
+    assert _score(review.pk) == Decimal("6.5")
+
+
+@pytest.mark.django_db
+def test_admin_criterion_changelist_shows_the_weight_column(client: Client) -> None:
+    """The criterion changelist has an editable weight input per criterion."""
+    _superuser(client)
+
+    html = client.get("/admin/reviews/criterion/").content.decode()
+
+    for index in range(len(SLUGS)):
+        assert f'name="form-{index}-weight"' in html
+    assert "Poids" in html
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("bad", ["0", "11"])
+def test_admin_criterion_change_form_rejects_an_out_of_range_weight(
+    client: Client, bad: str
+) -> None:
+    """A weight outside 1-10 is refused by the change form; weight and scores are kept."""
+    review = reviews_services.create_review(
+        game_id=_game(), scores={"jouabilite": 4, "graphismes": 8}
+    )
+    criterion = Criterion.objects.get(slug="jouabilite")
+    _superuser(client)
+
+    response = client.post(
+        f"/admin/reviews/criterion/{criterion.pk}/change/",
+        _criterion_data(criterion, weight=bad),
+    )
+
+    assert response.status_code == 200
+    assert "weight" in response.context["adminform"].form.errors
+    assert Criterion.objects.get(slug="jouabilite").weight == 3
+    assert _score(review.pk) == Decimal("5.0")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("bad", ["0", "11"])
+def test_admin_criterion_changelist_rejects_an_out_of_range_weight(
+    client: Client, bad: str
+) -> None:
+    """A weight outside 1-10 is refused by the changelist; weight and scores are kept."""
+    review = reviews_services.create_review(
+        game_id=_game(), scores={"jouabilite": 4, "graphismes": 8}
+    )
+    _superuser(client)
+
+    response = client.post("/admin/reviews/criterion/", _changelist_data({"graphismes": bad}))
+
+    assert response.status_code == 200
+    assert Criterion.objects.get(slug="graphismes").weight == 1
+    assert _score(review.pk) == Decimal("5.0")
+
+
+@pytest.mark.django_db
+def test_admin_criterion_add_form_accepts_a_weight(client: Client) -> None:
+    """A new criterion can be added with a weight, without touching existing scores."""
+    review = reviews_services.create_review(game_id=_game(), scores={"jouabilite": 4})
+    _superuser(client)
+
+    response = client.post(
+        "/admin/reviews/criterion/add/",
+        {
+            "name": "Multijoueur",
+            "slug": "multijoueur",
+            "position": "7",
+            "weight": "4",
+            "_save": "Enregistrer",
+        },
+    )
+
+    assert response.status_code == 302
+    assert Criterion.objects.get(slug="multijoueur").weight == 4
+    assert _score(review.pk) == Decimal("4.0")
+
+
+@pytest.mark.django_db
+def test_migration_rollback_restores_plain_means() -> None:
+    """Migration 0003's reverse step turns stored weighted scores back into plain means."""
+    review = reviews_services.create_review(
+        game_id=_game(), scores={"jouabilite": 4, "graphismes": 9}
+    )
+    assert _score(review.pk) == Decimal("5.3")  # (4 * 3 + 9) / 4 = 5.25
+
+    migration = importlib.import_module("modules.reviews.migrations.0003_criterion_weight")
+    migration.unweigh(django_apps, None)
+
+    assert _score(review.pk) == Decimal("6.5")  # (4 + 9) / 2
+
+
+@pytest.mark.parametrize("weights", [[0, 1], [1, -1]])
+def test_compute_score_rejects_a_weight_below_1(weights: list[int]) -> None:
+    """A weight below 1 is a programming error, refused before any division."""
+    with pytest.raises(ValueError, match="at least 1"):
+        reviews_services.compute_score(values=[5, 6], weights=weights)
+
+
+@pytest.mark.django_db
+def test_recompute_all_scores_skips_a_review_with_nothing_scored() -> None:
+    """A review left with no scored criterion keeps its score instead of failing the batch."""
+    scored = reviews_services.create_review(game_id=_game(), scores={"graphismes": 8})
+    empty = reviews_services.create_review(game_id=_game("Vide"), scores={"animation": 6})
+    CriterionScore.objects.filter(review_id=empty.pk).update(score=None)
+    Criterion.objects.filter(slug="graphismes").update(weight=2)
+
+    assert reviews_services.recompute_all_scores() == 1
+    assert _score(scored.pk) == Decimal("8.0")
+    assert _score(empty.pk) == Decimal("6.0")

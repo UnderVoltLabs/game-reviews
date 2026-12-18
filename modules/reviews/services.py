@@ -19,12 +19,18 @@ from modules.tags.services import TagSummary
 SCORE_STEP = Decimal("0.1")
 
 
-def compute_score(*, values: Iterable[int | None]) -> Decimal:
-    """Return the mean of the scored criteria, rounded half up to one decimal."""
-    scored = [value for value in values if value is not None]
+def compute_score(*, values: Iterable[int | None], weights: Iterable[int] | None = None) -> Decimal:
+    """Return the weighted mean of the scored criteria (weight 1 by default), rounded half up."""
+    values = list(values)
+    weights = [1] * len(values) if weights is None else list(weights)
+    if any(weight < 1 for weight in weights):
+        raise ValueError("criterion weights must be at least 1")
+    pairs = zip(values, weights, strict=True)
+    scored = [(value, weight) for value, weight in pairs if value is not None]
     if not scored:
         raise ValidationError("Au moins un critère doit être noté.")
-    mean = Decimal(sum(scored)) / Decimal(len(scored))
+    total = sum(Decimal(value * weight) for value, weight in scored)
+    mean = total / Decimal(sum(weight for _, weight in scored))
     return mean.quantize(SCORE_STEP, rounding=ROUND_HALF_UP)
 
 
@@ -40,7 +46,9 @@ def create_review(
     with transaction.atomic():
         review = Review(
             game_id=game_id,
-            score=compute_score(values=scores.values()),
+            score=compute_score(
+                values=scores.values(), weights=[criteria[slug].weight for slug in scores]
+            ),
             published_on=published_on or date.today(),
         )
         review.full_clean()
@@ -55,20 +63,39 @@ def create_review(
 def recompute_score(*, review_id: int) -> Decimal:
     """Recompute and save a review's score from its criterion scores; return it."""
     review = Review.objects.get(pk=review_id)
-    values = CriterionScore.objects.filter(review_id=review_id).values_list("score", flat=True)
-    review.score = compute_score(values=values)
+    rows = list(
+        CriterionScore.objects.filter(review_id=review_id).values_list("score", "criterion__weight")
+    )
+    review.score = compute_score(
+        values=[score for score, _ in rows], weights=[weight for _, weight in rows]
+    )
     review.full_clean()
     review.save(update_fields=["score"])
     return review.score
 
 
+def recompute_all_scores() -> int:
+    """Recompute every review with a scored criterion, after a weight changed; return the count."""
+    with transaction.atomic():
+        # A review with nothing scored keeps its stored score, as in migration 0003.
+        review_ids = list(
+            Review.objects.filter(criterion_scores__score__isnull=False)
+            .values_list("pk", flat=True)
+            .distinct()
+        )
+        for review_id in review_ids:
+            recompute_score(review_id=review_id)
+    return len(review_ids)
+
+
 @dataclass(frozen=True, slots=True)
 class CriterionGauge:
-    """One criterion of a review: its name and score, None when not applicable."""
+    """One criterion of a review: its name, weight and score, None when not applicable."""
 
     name: str
     slug: str
     score: int | None
+    weight: int = 1
 
 
 def review_criteria(*, review_id: int) -> list[CriterionGauge]:
@@ -77,7 +104,12 @@ def review_criteria(*, review_id: int) -> list[CriterionGauge]:
         CriterionScore.objects.filter(review_id=review_id).values_list("criterion_id", "score")
     )
     return [
-        CriterionGauge(name=criterion.name, slug=criterion.slug, score=scores.get(criterion.pk))
+        CriterionGauge(
+            name=criterion.name,
+            slug=criterion.slug,
+            score=scores.get(criterion.pk),
+            weight=criterion.weight,
+        )
         for criterion in Criterion.objects.all()
     ]
 
@@ -198,7 +230,12 @@ def top_criteria(*, review_id: int, limit: int = 3) -> list[CriterionGauge]:
         .order_by("-score", "criterion__position", "criterion__pk")[:limit]
     )
     return [
-        CriterionGauge(name=row.criterion.name, slug=row.criterion.slug, score=row.score)
+        CriterionGauge(
+            name=row.criterion.name,
+            slug=row.criterion.slug,
+            score=row.score,
+            weight=row.criterion.weight,
+        )
         for row in rows
     ]
 

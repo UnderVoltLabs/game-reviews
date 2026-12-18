@@ -14,9 +14,15 @@ from modules.reviews.models import Criterion, CriterionScore, Review
 
 @admin.register(Criterion)
 class CriterionAdmin(admin.ModelAdmin[Criterion]):
-    list_display = ["name", "slug", "position"]
-    list_editable = ["position"]
+    list_display = ["name", "slug", "position", "weight"]
+    list_editable = ["position", "weight"]
     prepopulated_fields = {"slug": ["name"]}
+
+    def save_model(self, request: HttpRequest, obj: Criterion, form: Any, change: bool) -> None:
+        """Save the criterion; a new weight recomputes every review's score."""
+        super().save_model(request, obj, form, change)
+        if change and "weight" in form.changed_data:
+            services.recompute_all_scores()
 
 
 class CriterionScoreFormSet(BaseInlineFormSet):

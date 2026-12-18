@@ -47,7 +47,7 @@
               <dl class="criteria featured-criteria">
                 {% for criterion in featured_criteria %}
                   <div class="criterion">
-                    <dt class="label">{{ criterion.name }}</dt>
+                    <dt class="label">{{ criterion.name }}{% if criterion.weight > 1 %} <span class="criterion-weight" aria-hidden="true">×{{ criterion.weight }}</span><span class="sr-only">, coefficient {{ criterion.weight }}</span>{% endif %}</dt>
                     <dd class="criterion-value"><span class="criterion-gauge" style="--score: {{ criterion.score }}" aria-hidden="true"></span><span class="criterion-score">{{ criterion.score }}<span class="sr-only"> sur 10</span></span></dd>
                   </div>
                 {% endfor %}

@@ -327,7 +327,7 @@
      Same charge as .score-disc: low scores drift toward line-idle with almost no halo. Empty
      segments are only a 2px line-idle trace, so filled and empty differ by shape too.
      The name sits above the gauge in a narrow list, beside it from 26rem (container query).
-     Markup: <dl class="criteria"><div class="criterion"><dt class="label">…</dt>
+     Markup: <dl class="criteria"><div class="criterion"><dt class="label">… [weight marker]</dt>
      <dd class="criterion-value"><span class="criterion-gauge" style="--score: N"></span>
      <span class="criterion-score">N</span></dd></div>…</dl> */
   .criteria {
@@ -404,6 +404,21 @@
     line-height: 1;
     text-align: right;
     color: var(--color-text);
+  }
+  /* Weight marker (only for weight > 1): a small silkscreen "×N" boxed by a 1px line-idle
+     rule, like a component value printed next to its part. Muted text (5.6:1 on panel), one
+     step smaller than the name, so it stays secondary; never cyan, no glow, no motion.
+     It never splits: if the name and marker overflow the 9.5rem column, it wraps whole. */
+  .criterion-weight {
+    display: inline-block;
+    padding: 0 0.3em;
+    font-size: 0.6875rem;
+    line-height: 1.3;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    color: var(--color-muted);
+    border: 1px solid var(--color-line-idle);
+    vertical-align: 0.05em;
   }
   /* Not applicable: no gauge, a plain Barlow word, so it never reads as a 0 */
   .criterion-na {

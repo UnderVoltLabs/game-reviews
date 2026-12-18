@@ -201,7 +201,7 @@ def test_game_page_shows_every_section_with_full_data(client: Client) -> None:
     """A fully described game shows all sections and the sheet fields."""
     game_id = _full_game()
     reviews_services.create_review(
-        game_id=game_id, scores={"jouabilite": 9}, published_on=date(2026, 12, 1)
+        game_id=game_id, scores={"graphismes": 9}, published_on=date(2026, 12, 1)
     )
 
     html = _html(client, f"/jeux/{game_id}/")
@@ -224,7 +224,7 @@ def test_game_page_shows_every_section_with_full_data(client: Client) -> None:
     assert 'id="video-titre"' in html
     assert "Manuel (PDF)" in html
     assert 'aria-label="Note : 9 sur 10"' in html
-    assert '<dt class="label">Jouabilité</dt>' in html
+    assert '<dt class="label">Graphismes</dt>' in html
     assert '<span class="criterion-score">9<' in html
     assert html.count("Non applicable") == 5
     assert "Pas encore de review pour ce jeu." not in html

@@ -5,6 +5,8 @@ from django.db import models
 
 MIN_SCORE = 0
 MAX_SCORE = 10
+MIN_WEIGHT = 1
+MAX_WEIGHT = 10
 
 
 class Criterion(models.Model):
@@ -13,11 +15,23 @@ class Criterion(models.Model):
     name = models.CharField("nom", max_length=60, unique=True)
     slug = models.SlugField("identifiant", max_length=60, unique=True)
     position = models.PositiveSmallIntegerField("ordre", default=0)
+    weight = models.PositiveSmallIntegerField(
+        "poids",
+        default=1,
+        validators=[MinValueValidator(MIN_WEIGHT), MaxValueValidator(MAX_WEIGHT)],
+        help_text="Combien de fois ce critère compte dans la note globale.",
+    )
 
     class Meta:
         ordering = ["position", "pk"]
         verbose_name = "critère"
         verbose_name_plural = "critères"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(weight__gte=MIN_WEIGHT, weight__lte=MAX_WEIGHT),
+                name="criterion_weight_between_1_and_10",
+            ),
+        ]
 
     def __str__(self) -> str:
         """Return the criterion name."""
@@ -32,7 +46,7 @@ class Review(models.Model):
         related_name="reviews",
         verbose_name="jeu",
     )
-    # Computed by services.recompute_score: the mean of the scored criteria, one decimal.
+    # Computed by services.recompute_score: the weighted mean of the scored criteria, one decimal.
     score = models.DecimalField(
         "note /10",
         max_digits=3,
