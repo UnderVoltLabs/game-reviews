@@ -67,6 +67,7 @@ Module roles:
   - Every ScreenScraper call (API and media) is serialized across gunicorn workers by an `fcntl.flock` on `screenscraper.lock` in the cache directory, because the account allows 1 thread; the lock waits at most 60 s, then raises `RateLimitedError`.
   - API and media timeouts are 60 s, with a 10 s connect timeout; media hosts are pinned to an exact `MEDIA_HOSTS` list.
   - An import has a 150 s deadline and a byte budget, kept under gunicorn's `--timeout 180`.
+  - Imports are all-or-nothing: every media that `select_medias` picks (9 kinds, one each) is required. Transient failures (network errors and timeouts, 429, 5xx, a slow download, lock wait) are retried up to 3 times, with a 2 s then 4 s back-off. If any media still fails, or the 150 s deadline arrives first, `IncompleteImportError` cancels the whole import before anything is saved, so a failed refresh leaves the game untouched.
 
 Templates live in the root `templates/` directory (not inside apps), all extending `templates/base.html`.
 

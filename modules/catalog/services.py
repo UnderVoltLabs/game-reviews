@@ -10,6 +10,7 @@ from django.db import transaction
 from modules.catalog.client import (
     MIN_TIME_LEFT,
     ByteBudget,
+    IncompleteImportError,
     MediaDownloadError,
     ScreenScraperClient,
     ScreenScraperError,
@@ -103,18 +104,59 @@ def thumbnail(
     return Thumbnail(content=content, content_type=content_type)
 
 
-def _download_one(
-    client: ScreenScraperClient, media: MediaRef, directory: Path, budget: ByteBudget
-) -> MediaFile | None:
-    """Download a media, retrying with its fallback URL (e.g. plain video); None on failure."""
-    for url in (media.url, media.fallback_url):
-        if url is None:
-            continue
+KIND_LABELS = {
+    "box_2d": "jaquette",
+    "box_3d": "boîtier 3D",
+    "wheel": "logo",
+    "screenshot": "capture d'écran",
+    "title_screen": "écran titre",
+    "fanart": "fan art",
+    "support": "support",
+    "video": "vidéo",
+    "manual": "manuel",
+}
+MAX_ATTEMPTS = 3
+BACKOFF_SECONDS = (2.0, 4.0)
+DEADLINE_REASON = "délai dépassé"
+
+
+def _attempt_url(
+    client: ScreenScraperClient, media: MediaRef, url: str, directory: Path, budget: ByteBudget
+) -> MediaFile | str:
+    """Try one URL up to 3 times (transient failures only); return the file or a failure reason."""
+    reason = DEADLINE_REASON
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        if budget.seconds_left() < MIN_TIME_LEFT:
+            return DEADLINE_REASON
         try:
             return client.download_media(url, kind=media.kind, directory=directory, budget=budget)
         except MediaDownloadError as exc:
-            logger.warning("Skipped %s media %s: %s", media.kind, safe_url(url), exc.message)
-    return None
+            reason = exc.reason
+            logger.warning(
+                "Media attempt %d/%d failed: %s %s (%s)",
+                attempt,
+                MAX_ATTEMPTS,
+                media.kind,
+                safe_url(url),
+                exc.reason,
+            )
+            if not exc.transient or attempt == MAX_ATTEMPTS:
+                return reason
+            client.pause(min(BACKOFF_SECONDS[attempt - 1], budget.seconds_left()))
+    return reason
+
+
+def _download_one(
+    client: ScreenScraperClient, media: MediaRef, directory: Path, budget: ByteBudget
+) -> MediaFile | str:
+    """Download a media (then its fallback URL if any); return the file or a failure reason."""
+    result = _attempt_url(client, media, media.url, directory, budget)
+    if isinstance(result, MediaFile) or media.fallback_url is None:
+        return result
+    if budget.seconds_left() < MIN_TIME_LEFT:
+        return result
+    fallback = _attempt_url(client, media, media.fallback_url, directory, budget)
+    return fallback if isinstance(fallback, MediaFile) else result
 
 
 def _download_all(
@@ -123,15 +165,26 @@ def _download_all(
     directory: Path,
     budget: ByteBudget,
 ) -> list[MediaFile]:
-    """Download every media, skipping (and logging) failures; stop at the import deadline."""
+    """Download every media; raise IncompleteImportError (before any save) if one is missing."""
     files: list[MediaFile] = []
-    for media in medias:
-        if budget.seconds_left() < MIN_TIME_LEFT:
-            logger.warning("Import deadline reached: remaining media skipped")
+    failures: list[tuple[str, str]] = []
+    for index, media in enumerate(medias):
+        result = _download_one(client, media, directory, budget)
+        if isinstance(result, MediaFile):
+            files.append(result)
+            continue
+        failures.append((media.kind, result))
+        if result == DEADLINE_REASON:
+            logger.warning("Import deadline reached: stopping media downloads")
+            failures.extend((later.kind, DEADLINE_REASON) for later in medias[index + 1 :])
             break
-        downloaded = _download_one(client, media, directory, budget)
-        if downloaded is not None:
-            files.append(downloaded)
+    if failures:
+        details = ", ".join(
+            f"{KIND_LABELS.get(kind, kind)} ({reason})" for kind, reason in failures
+        )
+        raise IncompleteImportError(
+            f"Import annulé : médias non récupérés : {details}. Rien n'a été modifié, réessayez."
+        )
     return files
 
 

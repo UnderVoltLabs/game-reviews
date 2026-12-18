@@ -40,6 +40,7 @@ from modules.catalog.client import (
     BadRequestError,
     ByteBudget,
     GameNotFoundOnScreenScraperError,
+    IncompleteImportError,
     MediaDownloadError,
     NotConfiguredError,
     QuotaExceededError,
@@ -1181,34 +1182,50 @@ def test_import_game_twice_updates_without_duplicates(
     )
 
 
+def _assert_nothing_imported(stored_before: set[str]) -> None:
+    """Assert that no game, tag or stored file was created."""
+    assert games_services.list_games().count() == 0
+    assert tags_services.list_tags() == []
+    assert _stored() == stored_before
+
+
 @pytest.mark.django_db
-def test_import_game_skips_a_failing_media(api: FakeApi, caplog: pytest.LogCaptureFixture) -> None:
-    """A media that cannot be downloaded is skipped and the import still succeeds."""
+def test_import_game_with_failing_media_is_cancelled_and_names_every_failure(
+    api: FakeApi, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A media that cannot be fetched cancels the import; the message lists every failed kind."""
     api.failing = {"media=ss2", "mediaManuelJeu.php"}
     api.junk = {"media=fanart"}
     caplog.set_level(logging.DEBUG)
+    before = _stored()
 
-    game_id = _import_sonic(api)
+    with pytest.raises(IncompleteImportError) as raised:
+        _import_sonic(api)
 
-    detail = games_services.get_game_detail(game_id)
-    assert len(detail.media["screenshot"]) == 1
-    assert "manual" not in detail.media
-    assert "fanart" not in detail.media
-    assert "video" in detail.media
+    message = raised.value.message
+    assert message.startswith("Import annulé : médias non récupérés : ")
+    assert message.endswith(" Rien n'a été modifié, réessayez.")
+    assert "capture d'écran (indisponible (HTTP 500))" in message
+    assert "fan art (image invalide)" in message
+    assert "manuel (indisponible (HTTP 500))" in message
+    assert "vidéo" not in message
+    assert "jaquette" not in message
     assert "devpassword" not in caplog.text
+    _assert_nothing_imported(before)
 
 
 @pytest.mark.django_db
-def test_import_game_when_every_media_fails(api: FakeApi) -> None:
-    """With every download failing, the game is still created, without media or cover."""
+def test_import_game_when_every_media_fails_is_cancelled(api: FakeApi) -> None:
+    """With every download failing, nothing is created: no game, no cover, no media."""
     api.failing = {"mediaJeu.php", "mediaVideoJeu.php", "mediaManuelJeu.php"}
+    before = _stored()
 
-    game_id = _import_sonic(api)
+    with pytest.raises(IncompleteImportError) as raised:
+        _import_sonic(api)
 
-    detail = games_services.get_game_detail(game_id)
-    assert detail.title == "Sonic the Hedgehog"
-    assert detail.media == {}
-    assert detail.image_url is None
+    for label in ("jaquette", "boîtier 3D", "logo", "écran titre", "support", "vidéo", "manuel"):
+        assert f"{label} (indisponible (HTTP 500))" in raised.value.message
+    _assert_nothing_imported(before)
 
 
 @pytest.mark.django_db
@@ -2090,21 +2107,22 @@ def test_download_media_budget_is_shared_between_downloads() -> None:
 
 
 @pytest.mark.django_db
-def test_import_game_skips_media_once_the_import_budget_is_spent(
+def test_import_game_is_cancelled_once_the_import_byte_budget_is_spent(
     api: FakeApi, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """When the byte budget runs out, the remaining media are skipped and the import succeeds."""
+    """When the byte budget runs out, the import is cancelled and nothing is saved."""
     monkeypatch.setattr(catalog_services, "ByteBudget", lambda: ByteBudget(len(_image()) + 5))
     caplog.set_level(logging.DEBUG)
+    before = _stored()
 
-    game_id = _import_sonic(api)
+    with pytest.raises(IncompleteImportError) as raised:
+        _import_sonic(api)
 
-    detail = games_services.get_game_detail(game_id)
-    assert detail.title == "Sonic the Hedgehog"
-    assert detail.image_url is not None
-    assert detail.media == {}
+    assert "volume total dépassé" in raised.value.message
+    assert "jaquette" not in raised.value.message
     assert "volume total" in caplog.text
     _assert_no_secret(caplog.text)
+    _assert_nothing_imported(before)
 
 
 @pytest.mark.parametrize(
@@ -2292,11 +2310,12 @@ def test_import_game_leaves_no_temp_directory_after_a_failure(
 def test_import_game_with_failing_media_leaves_no_temp_directory(
     api: FakeApi, system_tmp: Path
 ) -> None:
-    """Skipped media leave no partial file behind."""
+    """A cancelled import for missing media leaves no partial file behind."""
     api.failing = {"mediaJeu.php"}
     api.junk = {"mediaVideoJeu.php"}
 
-    _import_sonic(api)
+    with pytest.raises(IncompleteImportError):
+        _import_sonic(api)
 
     assert list(system_tmp.iterdir()) == []
 
@@ -2553,10 +2572,10 @@ def test_download_media_refuses_when_the_import_deadline_has_passed() -> None:
 
 
 @pytest.mark.django_db
-def test_import_game_skips_remaining_media_at_the_import_deadline(
+def test_import_game_is_cancelled_at_the_import_deadline(
     api: FakeApi, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Once the import deadline passes, the rest of the media is skipped but the game is saved."""
+    """Once the import deadline passes, the import is cancelled: every missing media is listed."""
     now = [0.0]
     fake_time = SimpleNamespace(monotonic=lambda: now[0], time=time.time, sleep=time.sleep)
     monkeypatch.setattr(client_module, "time", fake_time)
@@ -2569,27 +2588,26 @@ def test_import_game_skips_remaining_media_at_the_import_deadline(
 
     client = _Client(transport=httpx.MockTransport(handler), sleep=lambda _: None)
     caplog.set_level(logging.DEBUG)
+    before = _stored()
 
-    game_id = catalog_services.import_game(screenscraper_id=3, system_id=1, client=client)
+    with pytest.raises(IncompleteImportError) as raised:
+        catalog_services.import_game(screenscraper_id=3, system_id=1, client=client)
 
-    detail = games_services.get_game_detail(game_id)
-    assert detail.title == "Sonic the Hedgehog"
-    assert detail.media == {}
-    assert detail.image_url is None
+    for label in ("jaquette", "logo", "vidéo", "manuel"):
+        assert f"{label} (délai dépassé)" in raised.value.message
     assert api.count("mediaJeu.php") == 1
     assert api.count("mediaVideoJeu.php") == 0
     assert "Import deadline reached" in caplog.text
     _assert_no_secret(caplog.text)
-    assert [tag.name for tag in tags_services.tags_for_games([game_id])[game_id]] == [
-        "Action",
-        "Plateforme",
-    ]
+    _assert_nothing_imported(before)
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("mode", ["failing", "junk"])
-def test_import_game_falls_back_to_the_plain_video(api: FakeApi, mode: str) -> None:
-    """When video-normalized is refused (error or not an MP4), the plain video is used."""
+@pytest.mark.parametrize(("mode", "expected_requests"), [("failing", 4), ("junk", 2)])
+def test_import_game_falls_back_to_the_plain_video(
+    api: FakeApi, mode: str, expected_requests: int
+) -> None:
+    """A failed (retried) or non-MP4 video-normalized falls back to the plain video."""
     if mode == "failing":
         api.failing = {"media=video-normalized"}
     else:
@@ -2599,21 +2617,23 @@ def test_import_game_falls_back_to_the_plain_video(api: FakeApi, mode: str) -> N
 
     assert len(games_services.get_game_detail(game_id).media["video"]) == 1
     video_urls = [str(r.url) for r in api.requests if r.url.path == "/api2/mediaVideoJeu.php"]
-    assert len(video_urls) == 2
+    assert len(video_urls) == expected_requests
     assert "media=video-normalized" in video_urls[0]
-    assert video_urls[1].endswith("media=video") or "media=video&" in video_urls[1]
+    assert "media=video&" in video_urls[-1]
 
 
 @pytest.mark.django_db
-def test_import_game_without_any_working_video_still_succeeds(api: FakeApi) -> None:
-    """If both video URLs fail, the video is skipped and the rest is imported."""
+def test_import_game_is_cancelled_without_any_working_video(api: FakeApi) -> None:
+    """If both video URLs fail (3 tries each), the import is cancelled and names the video."""
     api.failing = {"mediaVideoJeu.php"}
+    before = _stored()
 
-    game_id = _import_sonic(api)
+    with pytest.raises(IncompleteImportError) as raised:
+        _import_sonic(api)
 
-    media = games_services.get_game_detail(game_id).media
-    assert "video" not in media
-    assert "screenshot" in media
+    assert "vidéo (indisponible (HTTP 500))" in raised.value.message
+    assert api.count("mediaVideoJeu.php") == 6
+    _assert_nothing_imported(before)
 
 
 @pytest.mark.django_db
@@ -3044,10 +3064,14 @@ def test_import_with_failures_logs_no_secret(
     api.junk = {"media=fanart"}
     caplog.set_level(logging.DEBUG)
 
-    _import_sonic(api)
+    with pytest.raises(IncompleteImportError) as raised:
+        _import_sonic(api)
 
+    assert "Media attempt 3/3 failed" in caplog.text
     _assert_no_secret(caplog.text)
+    _assert_no_secret(raised.value.message)
     assert DEV_ID not in caplog.text
+    assert DEV_ID not in raised.value.message
     assert USER_ID not in caplog.text
     assert "devpassword" not in caplog.text.lower()
 
@@ -3136,22 +3160,23 @@ def test_redirect_to_a_host_outside_the_allowlist_is_refused() -> None:
 
 
 @pytest.mark.django_db
-def test_import_game_skips_a_media_on_a_refused_host(
+def test_import_game_is_cancelled_for_a_media_on_a_refused_host(
     api: FakeApi, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A media URL on an unlisted host is skipped; the import and the other media succeed."""
+    """A media URL on an unlisted host cancels the import; nothing is requested from that host."""
     for media in api.game["response"]["jeu"]["medias"]:
         if media["type"] == "ss":
             media["url"] = "https://evil.example.com/shot.png"
     caplog.set_level(logging.DEBUG)
+    before = _stored()
 
-    game_id = _import_sonic(api)
+    with pytest.raises(IncompleteImportError) as raised:
+        _import_sonic(api)
 
-    detail = games_services.get_game_detail(game_id)
-    assert "screenshot" not in detail.media
-    assert "wheel" in detail.media
+    assert "capture d'écran (hôte non autorisé)" in raised.value.message
     assert all(request.url.host != "evil.example.com" for request in api.requests)
     _assert_no_secret(caplog.text)
+    _assert_nothing_imported(before)
 
 
 # timeouts
@@ -3379,41 +3404,44 @@ def test_import_deadline_starts_before_the_game_lookup(
 
 
 @pytest.mark.django_db
-def test_import_with_a_lookup_slower_than_the_deadline_saves_metadata_without_media(
+def test_import_with_a_lookup_slower_than_the_deadline_is_cancelled_without_saving(
     api: FakeApi, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """If get_game leaves under MIN_TIME_LEFT, no media is fetched but the game is saved."""
+    """If get_game leaves under MIN_TIME_LEFT, no media is fetched and nothing is saved."""
     monkeypatch.setattr(catalog_services, "ByteBudget", lambda: ByteBudget(seconds=1.3))
     slow = _SlowInfoApi(api, delay=0.5)
     caplog.set_level(logging.WARNING)
+    before = _stored()
 
-    game_id = catalog_services.import_game(screenscraper_id=3, system_id=1, client=slow.client())
+    with pytest.raises(IncompleteImportError) as raised:
+        catalog_services.import_game(screenscraper_id=3, system_id=1, client=slow.client())
 
-    detail = games_services.get_game_detail(game_id)
-    assert detail.title == "Sonic the Hedgehog"
-    assert detail.image_url is None
-    assert detail.media == {}
+    assert "(délai dépassé)" in raised.value.message
     assert api.count("mediaJeu.php") == 0
     assert api.count("mediaVideoJeu.php") == 0
     assert "Import deadline reached" in caplog.text
+    _assert_nothing_imported(before)
 
 
 @pytest.mark.django_db
 def test_import_stops_starting_media_requests_once_the_deadline_is_reached(
     api: FakeApi, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Slow media use the budget up: later media are not requested and the game is still saved."""
+    """Slow media use the budget up: later media are not requested and the import is cancelled."""
     monkeypatch.setattr(catalog_services, "ByteBudget", lambda: ByteBudget(seconds=1.6))
     slow = _SlowInfoApi(api, delay=0.0, media_delay=0.4)
     caplog.set_level(logging.WARNING)
+    before = _stored()
 
-    game_id = catalog_services.import_game(screenscraper_id=3, system_id=1, client=slow.client())
+    with pytest.raises(IncompleteImportError) as raised:
+        catalog_services.import_game(screenscraper_id=3, system_id=1, client=slow.client())
 
     media_requests = api.count("mediaJeu.php") + api.count("mediaVideoJeu.php")
     total = len(api.game["response"]["jeu"]["medias"])
     assert 0 < media_requests < total - 3
-    assert "Import deadline reached: remaining media skipped" in caplog.text
-    assert games_services.get_game_detail(game_id).title == "Sonic the Hedgehog"
+    assert "Import deadline reached" in caplog.text
+    assert "(délai dépassé)" in raised.value.message
+    _assert_nothing_imported(before)
 
 
 def _spy_lock_waits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
@@ -3642,3 +3670,361 @@ def test_two_threads_are_spaced_by_at_least_the_interval() -> None:
     assert errors == []
     assert len(stamps) == 2
     assert abs(stamps[1] - stamps[0]) >= 0.35
+
+
+# all-or-nothing imports with retries
+
+
+Outcome = Callable[[httpx.Request], httpx.Response]
+
+
+def _status(code: int) -> Outcome:
+    """Return an outcome that answers with the given HTTP status."""
+    return lambda request: httpx.Response(code)
+
+
+def _timeout(request: httpx.Request) -> httpx.Response:
+    """Fail like a read timeout."""
+    raise httpx.ReadTimeout("slow")
+
+
+def _too_large(request: httpx.Request) -> httpx.Response:
+    """Announce a body bigger than the image limit."""
+    size = str(client_module.IMAGE_MAX_BYTES + 1)
+    return httpx.Response(200, headers={"content-length": size}, content=b"x")
+
+
+class _Scripted:
+    """Wrap a FakeApi: matching requests first consume a queue of scripted outcomes."""
+
+    def __init__(self, api: FakeApi) -> None:
+        """Start with no script."""
+        self.api = api
+        self.queues: dict[str, list[Outcome]] = {}
+        self.pauses: list[float] = []
+        self.seen: list[str] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        """Answer from the script when a key matches the URL, else like the fake API."""
+        url = str(request.url)
+        self.seen.append(url)
+        for key, queue in self.queues.items():
+            if key in url and queue:
+                return queue.pop(0)(request)
+        return self.api(request)
+
+    def client(self) -> _Client:
+        """Return a client whose sleep (throttle and back-off) is only recorded."""
+        return _Client(transport=httpx.MockTransport(self), sleep=self.pauses.append)
+
+    def hits(self, key: str) -> int:
+        """Return how many requests had the key in their URL."""
+        return sum(1 for url in self.seen if key in url)
+
+    def backoffs(self) -> list[float]:
+        """Return the recorded retry pauses (the throttle only ever sleeps a few milliseconds)."""
+        return [pause for pause in self.pauses if pause >= 1.0]
+
+
+def _import_with(script: _Scripted) -> int:
+    """Import the sample game through a scripted client."""
+    return catalog_services.import_game(screenscraper_id=3, system_id=1, client=script.client())
+
+
+@pytest.mark.django_db
+def test_import_retries_a_transient_failure_with_a_2_then_4_second_pause(api: FakeApi) -> None:
+    """A 503 then a timeout then success: 3 requests, pauses of 2 s and 4 s, import succeeds."""
+    script = _Scripted(api)
+    script.queues["media=ss1"] = [_status(503), _timeout]
+
+    game_id = _import_with(script)
+
+    assert len(games_services.get_game_detail(game_id).media["screenshot"]) == 2
+    assert script.hits("media=ss1") == 3
+    assert script.backoffs() == [2.0, 4.0]
+
+
+@pytest.mark.django_db
+def test_import_retries_a_429_and_a_5xx_but_not_other_statuses(api: FakeApi) -> None:
+    """429 and 500 are transient; the import succeeds on the third attempt."""
+    script = _Scripted(api)
+    script.queues["media=ss1"] = [_status(429), _status(500)]
+
+    _import_with(script)
+
+    assert script.hits("media=ss1") == 3
+
+
+@pytest.mark.django_db
+def test_import_tries_the_fallback_after_three_transient_failures(api: FakeApi) -> None:
+    """Three failures of video-normalized give it up; the plain video is then used."""
+    script = _Scripted(api)
+    script.queues["media=video-normalized"] = [_status(503)] * 3
+
+    game_id = _import_with(script)
+
+    assert len(games_services.get_game_detail(game_id).media["video"]) == 1
+    assert script.hits("media=video-normalized") == 3
+    assert script.hits("media=video&") == 1
+    assert script.backoffs() == [2.0, 4.0]
+
+
+@pytest.mark.django_db
+def test_import_is_cancelled_when_the_fallback_fails_too(api: FakeApi) -> None:
+    """Both video URLs fail 3 times: 6 attempts, the primary's reason is reported."""
+    script = _Scripted(api)
+    script.queues["media=video-normalized"] = [_status(503)] * 3
+    script.queues["media=video&"] = [_status(502)] * 3
+    before = _stored()
+
+    with pytest.raises(IncompleteImportError) as raised:
+        _import_with(script)
+
+    assert "vidéo (indisponible (HTTP 503))" in raised.value.message
+    assert script.hits("media=video-normalized") == 3
+    assert script.hits("media=video&") == 3
+    assert script.backoffs() == [2.0, 4.0, 2.0, 4.0]
+    _assert_nothing_imported(before)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("case", "reason"),
+    [
+        ("404", "indisponible (HTTP 404)"),
+        ("too_large", "trop volumineux"),
+        ("junk", "image invalide"),
+        ("host", "hôte non autorisé"),
+    ],
+)
+def test_import_does_not_retry_a_permanent_failure(
+    api: FakeApi, caplog: pytest.LogCaptureFixture, case: str, reason: str
+) -> None:
+    """A 404, an oversized or invalid file and a refused host are tried once, with no pause."""
+    script = _Scripted(api)
+    if case == "404":
+        script.queues["media=ss1"] = [_status(404)]
+    elif case == "too_large":
+        script.queues["media=ss1"] = [_too_large]
+    elif case == "junk":
+        api.junk = {"media=ss1"}
+    else:
+        for media in api.game["response"]["jeu"]["medias"]:
+            if media["url"].endswith("media=ss1"):
+                media["url"] = "https://evil.example.com/a?media=ss1"
+    caplog.set_level(logging.WARNING)
+
+    with pytest.raises(IncompleteImportError) as raised:
+        _import_with(script)
+
+    assert f"capture d'écran ({reason})" in raised.value.message
+    attempts = [record.getMessage() for record in caplog.records if "Media attempt" in record.msg]
+    assert len(attempts) == 1
+    assert "attempt 1/3" in attempts[0]
+    assert script.hits("evil.example.com") == 0
+    assert script.backoffs() == []
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("code", [404, 403, 410])
+def test_import_requests_a_client_error_exactly_once(api: FakeApi, code: int) -> None:
+    """A 4xx other than 429 is never retried: exactly one request to that URL."""
+    script = _Scripted(api)
+    script.queues["media=ss1"] = [_status(code)] * 3
+
+    with pytest.raises(IncompleteImportError):
+        _import_with(script)
+
+    assert script.hits("media=ss1") == 1
+
+
+@pytest.mark.django_db
+def test_backoff_is_capped_by_the_time_left_in_the_budget(
+    api: FakeApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With 2.5 s left, the second pause is the time left, not 4 s."""
+    monkeypatch.setattr(catalog_services, "ByteBudget", lambda: ByteBudget(seconds=2.5))
+    script = _Scripted(api)
+    script.queues["media=ss1"] = [_status(503)] * 3
+
+    with pytest.raises(IncompleteImportError):
+        _import_with(script)
+
+    first, second = script.backoffs()
+    assert first == 2.0
+    assert 2.0 < second <= 2.5
+
+
+def _wheel_ref() -> parsing.MediaRef:
+    """Return a media reference to a wheel on an allowed host."""
+    return parsing.MediaRef(kind="wheel", url="https://api.screenscraper.fr/a", format="png")
+
+
+def test_lock_wait_timeout_is_transient_and_retried(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A media hop that cannot take the lock is retried after the back-off and then succeeds."""
+    monkeypatch.setattr(client_module, "LOCK_WAIT", 0.05)
+    monkeypatch.setattr(client_module, "LOCK_POLL", 0.01)
+    descriptor = _hold_lock_elsewhere(tmp_path / "locks")
+    pauses: list[float] = []
+
+    def release_on_pause(seconds: float) -> None:
+        """Record the pause and let the other holder go."""
+        pauses.append(seconds)
+        os.close(descriptor)
+
+    client = _Client(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, content=_image())),
+        sleep=release_on_pause,
+    )
+
+    result = catalog_services._attempt_url(
+        client, _wheel_ref(), _wheel_ref().url, WORK_DIR["path"], ByteBudget()
+    )
+
+    assert isinstance(result, MediaFile)
+    assert pauses == [2.0]
+
+
+def test_lock_wait_timeout_for_good_gives_up_after_three_attempts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """If the lock is never free, the media fails after 3 attempts with a busy-service reason."""
+    monkeypatch.setattr(client_module, "LOCK_WAIT", 0.02)
+    monkeypatch.setattr(client_module, "LOCK_POLL", 0.01)
+    descriptor = _hold_lock_elsewhere(tmp_path / "locks")
+    pauses: list[float] = []
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Record and answer; never reached while the lock is held."""
+        seen.append(request)
+        return httpx.Response(200, content=_image())
+
+    client = _Client(transport=httpx.MockTransport(handler), sleep=pauses.append)
+    try:
+        result = catalog_services._attempt_url(
+            client, _wheel_ref(), _wheel_ref().url, WORK_DIR["path"], ByteBudget()
+        )
+    finally:
+        os.close(descriptor)
+
+    assert result == "service occupé"
+    assert pauses == [2.0, 4.0]
+    assert seen == []
+
+
+@pytest.mark.django_db
+def test_failed_refresh_leaves_the_game_rows_and_files_untouched(
+    api: FakeApi, django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks
+) -> None:
+    """A refresh cancelled for a missing media changes no field, row or file of the game."""
+    game_id = _import_sonic(api)
+    before = games_services.get_game_detail(game_id)
+    stored_before = _stored()
+    genres_before = [tag.name for tag in tags_services.tags_for_games([game_id])[game_id]]
+    cache.clear()
+    api.game["response"]["jeu"]["noms"] = [{"region": "eu", "text": "Changé"}]
+    api.game["response"]["jeu"]["genres"] = []
+    api.failing = {"media=ss2"}
+
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        with pytest.raises(IncompleteImportError):
+            catalog_services.refresh_game(game_id=game_id, client=api.client())
+
+    assert callbacks == []
+    assert games_services.get_game_detail(game_id) == before
+    assert _stored() == stored_before
+    assert games_services.list_games().count() == 1
+    assert [tag.name for tag in tags_services.tags_for_games([game_id])[game_id]] == genres_before
+
+
+@pytest.mark.django_db
+def test_import_view_reports_every_failed_kind_and_redirects_to_the_search(
+    client: Client, api: FakeApi
+) -> None:
+    """The import view flashes the incomplete-import message and returns to the search page."""
+    api.failing = {"media=ss2", "mediaManuelJeu.php"}
+    api.junk = {"media=fanart"}
+    _superuser(client)
+    before = _stored()
+
+    response = client.post(IMPORT_URL, {"screenscraper_id": 3, "system_id": 1})
+
+    assert response.status_code == 302
+    assert response["Location"] == SEARCH_URL
+    flashed = _messages(response)
+    assert len(flashed) == 1
+    assert flashed[0].startswith("Import annulé : médias non récupérés : ")
+    assert "capture d'écran (indisponible (HTTP 500))" in flashed[0]
+    assert "fan art (image invalide)" in flashed[0]
+    assert "manuel (indisponible (HTTP 500))" in flashed[0]
+    assert flashed[0].endswith("Rien n'a été modifié, réessayez.")
+    _assert_nothing_imported(before)
+
+
+@pytest.mark.django_db
+def test_refresh_view_reports_the_incomplete_import_and_keeps_the_game(
+    client: Client, api: FakeApi
+) -> None:
+    """The refresh view flashes the message, returns to the game's page and changes nothing."""
+    game_id = _import_sonic(api)
+    before = games_services.get_game_detail(game_id)
+    stored_before = _stored()
+    cache.clear()
+    api.game["response"]["jeu"]["noms"] = [{"region": "eu", "text": "Changé"}]
+    api.failing = {"mediaVideoJeu.php"}
+    _superuser(client)
+
+    response = client.post(f"/admin/screenscraper/actualiser/{game_id}/")
+
+    assert response.status_code == 302
+    assert response["Location"] == f"/admin/games/game/{game_id}/change/"
+    flashed = _messages(response)
+    assert len(flashed) == 1
+    assert flashed[0].startswith("Import annulé : médias non récupérés : vidéo (")
+    assert games_services.get_game_detail(game_id) == before
+    assert _stored() == stored_before
+
+
+@pytest.mark.django_db
+def test_a_kind_screenscraper_does_not_offer_is_not_required(api: FakeApi) -> None:
+    """A game without video and manual on ScreenScraper imports fine without them."""
+    jeu = api.game["response"]["jeu"]
+    jeu["medias"] = [
+        media
+        for media in jeu["medias"]
+        if media["type"] not in ("video", "video-normalized", "manuel")
+    ]
+
+    game_id = _import_sonic(api)
+
+    media = games_services.get_game_detail(game_id).media
+    assert "video" not in media
+    assert "manual" not in media
+    assert "screenshot" in media
+    assert api.count("mediaVideoJeu.php") == 0
+    assert api.count("mediaManuelJeu.php") == 0
+
+
+@pytest.mark.django_db
+def test_cancelled_import_never_reaches_the_save_nor_the_genres(
+    api: FakeApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When a media is missing, neither the game save, the genres nor any file deletion run."""
+
+    def forbidden(**kwargs: object) -> Any:
+        """Fail the test if called."""
+        raise AssertionError("must not be called")
+
+    monkeypatch.setattr(games_services, "save_game_metadata", forbidden)
+    monkeypatch.setattr(tags_services, "set_game_genres", forbidden)
+    monkeypatch.setattr(games_services, "delete_stored_files", forbidden)
+    api.failing = {"mediaManuelJeu.php"}
+    before = _stored()
+
+    with pytest.raises(IncompleteImportError):
+        _import_sonic(api)
+
+    _assert_nothing_imported(before)

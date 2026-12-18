@@ -155,9 +155,27 @@ class UnavailableError(ScreenScraperError):
 
 
 class MediaDownloadError(ScreenScraperError):
-    """A media file was refused or could not be downloaded."""
+    """A media file was refused or could not be downloaded (`transient` failures are retried)."""
 
     message = "Téléchargement du média refusé ou impossible."
+
+    def __init__(
+        self,
+        message: str | None = None,
+        *,
+        transient: bool = False,
+        reason: str = "téléchargement impossible",
+    ) -> None:
+        """Store the French message, whether a retry may help, and a short French reason."""
+        super().__init__(message)
+        self.transient = transient
+        self.reason = reason
+
+
+class IncompleteImportError(ScreenScraperError):
+    """Some required media could not be fetched: the import was cancelled before saving."""
+
+    message = "Import annulé : des médias n'ont pas pu être récupérés. Rien n'a été modifié."
 
 
 STATUS_ERRORS: dict[int, type[ScreenScraperError]] = {
@@ -276,7 +294,9 @@ class ByteBudget:
         """Spend bytes, raising MediaDownloadError when the import budget is exhausted."""
         self.remaining -= size
         if self.remaining < 0:
-            raise MediaDownloadError("Média ignoré : volume total d'import dépassé.")
+            raise MediaDownloadError(
+                "Média ignoré : volume total d'import dépassé.", reason="volume total dépassé"
+            )
 
 
 class ScreenScraperClient:
@@ -315,6 +335,10 @@ class ScreenScraperClient:
             "output": "json",
         }
         return {key: value for key, value in credentials.items() if value}
+
+    def pause(self, seconds: float) -> None:
+        """Sleep through the injectable sleep function (used for retry back-off)."""
+        self._sleep(seconds)
 
     def _media_credentials(self) -> dict[str, str]:
         """Return the credentials to append to a media URL (called only after the host check)."""
@@ -471,11 +495,15 @@ class ScreenScraperClient:
         try:
             if kind == "video":
                 if _head(raw, 8)[4:8] != b"ftyp":
-                    raise MediaDownloadError("Vidéo refusée : ce n'est pas un fichier MP4.")
+                    raise MediaDownloadError(
+                        "Vidéo refusée : ce n'est pas un fichier MP4.", reason="contenu invalide"
+                    )
                 return MediaFile(kind=kind, path=raw, extension="mp4")
             if kind == "manual":
                 if _head(raw, 5) != b"%PDF-":
-                    raise MediaDownloadError("Manuel refusé : ce n'est pas un fichier PDF.")
+                    raise MediaDownloadError(
+                        "Manuel refusé : ce n'est pas un fichier PDF.", reason="contenu invalide"
+                    )
                 return MediaFile(kind=kind, path=raw, extension="pdf")
             path, extension = reencode_image(raw, directory=directory)
             raw.unlink(missing_ok=True)
@@ -499,19 +527,26 @@ class ScreenScraperClient:
         if budget is not None:
             deadline = min(deadline, budget.seconds_left())
             if deadline <= 0:
-                raise MediaDownloadError("Média ignoré : délai total d'import dépassé.")
+                raise MediaDownloadError(
+                    "Média ignoré : délai total d'import dépassé.", reason="délai dépassé"
+                )
         handle, name = tempfile.mkstemp(dir=directory, prefix="media-")
         path = Path(name)
         try:
             with os.fdopen(handle, "wb") as out, self._http(MEDIA_TIMEOUT) as http:
                 for _ in range(MAX_REDIRECTS + 1):
                     if not _media_host_allowed(current):
-                        raise MediaDownloadError("Média refusé : hôte non autorisé.")
+                        raise MediaDownloadError(
+                            "Média refusé : hôte non autorisé.", reason="hôte non autorisé"
+                        )
                     request_url = httpx.URL(current).copy_merge_params(self._media_credentials())
                     wait = LOCK_WAIT if budget is None else budget.cap_wait(LOCK_WAIT)
                     with network_lock(wait=wait):
                         if budget is not None and budget.seconds_left() < MIN_TIME_LEFT:
-                            raise MediaDownloadError("Média ignoré : délai total d'import dépassé.")
+                            raise MediaDownloadError(
+                                "Média ignoré : délai total d'import dépassé.",
+                                reason="délai dépassé",
+                            )
                         timeout = (
                             MEDIA_TIMEOUT if budget is None else budget.cap_timeout(MEDIA_TIMEOUT)
                         )
@@ -523,34 +558,47 @@ class ScreenScraperClient:
                                 continue
                             if response.status_code != 200:
                                 raise MediaDownloadError(
-                                    f"Média indisponible (HTTP {response.status_code})."
+                                    f"Média indisponible (HTTP {response.status_code}).",
+                                    transient=response.status_code == 429
+                                    or response.status_code >= 500,
+                                    reason=f"indisponible (HTTP {response.status_code})",
                                 )
                             declared = response.headers.get("content-length", "")
                             if declared.isdigit() and int(declared) > limit:
-                                raise MediaDownloadError("Média refusé : fichier trop volumineux.")
+                                raise MediaDownloadError(
+                                    "Média refusé : fichier trop volumineux.",
+                                    reason="trop volumineux",
+                                )
                             size = 0
                             for chunk in response.iter_bytes():
                                 size += len(chunk)
                                 if size > limit:
                                     raise MediaDownloadError(
-                                        "Média refusé : fichier trop volumineux."
+                                        "Média refusé : fichier trop volumineux.",
+                                        reason="trop volumineux",
                                     )
                                 if budget is not None:
                                     budget.consume(len(chunk))
                                 if time.monotonic() - started > deadline:
                                     raise MediaDownloadError(
-                                        "Média refusé : téléchargement trop lent."
+                                        "Média refusé : téléchargement trop lent.",
+                                        transient=True,
+                                        reason="trop lent",
                                     )
                                 out.write(chunk)
                             return path
-            raise MediaDownloadError("Média refusé : trop de redirections.")
+            raise MediaDownloadError(
+                "Média refusé : trop de redirections.", reason="trop de redirections"
+            )
         except HTTPX_ERRORS as exc:
             path.unlink(missing_ok=True)
             logger.warning("Media download failed (%s): %s", safe_url(url), type(exc).__name__)
-            raise MediaDownloadError from None
+            raise MediaDownloadError(
+                transient=not isinstance(exc, httpx.InvalidURL), reason="erreur réseau"
+            ) from None
         except RateLimitedError as exc:
             path.unlink(missing_ok=True)
-            raise MediaDownloadError(exc.message) from None
+            raise MediaDownloadError(exc.message, transient=True, reason="service occupé") from None
         except BaseException:
             path.unlink(missing_ok=True)
             raise
@@ -572,7 +620,9 @@ def reencode_image(
     try:
         with Image.open(source) as probe:
             if probe.width * probe.height > MAX_IMAGE_PIXELS:
-                raise MediaDownloadError("Image refusée : dimensions excessives.")
+                raise MediaDownloadError(
+                    "Image refusée : dimensions excessives.", reason="dimensions excessives"
+                )
             probe.verify()
         with Image.open(source) as image:
             image.load()
@@ -591,7 +641,9 @@ def reencode_image(
     except MediaDownloadError:
         raise
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError):
-        raise MediaDownloadError("Image refusée : fichier illisible ou corrompu.") from None
+        raise MediaDownloadError(
+            "Image refusée : fichier illisible ou corrompu.", reason="image invalide"
+        ) from None
 
 
 def make_thumbnail(*, client: ScreenScraperClient, game_id: int, system_id: int) -> bytes | None:
