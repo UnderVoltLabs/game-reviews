@@ -7,6 +7,7 @@
 .mypy_cache
 **/__pycache__
 media
+var
 staticfiles
 static/css/tailwind.css
 *:Zone.Identifier

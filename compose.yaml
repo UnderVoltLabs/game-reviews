@@ -15,6 +15,24 @@ services:
       timeout: 5s
       retries: 10
 
+  # Test-only, ephemeral PostgreSQL: public credentials, never the real database.
+  db-test:
+    image: postgres:17
+    profiles: ["test"]
+    environment:
+      POSTGRES_USER: undervolt
+      POSTGRES_PASSWORD: undervolt
+      POSTGRES_DB: undervolt
+    tmpfs:
+      - /var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   web:
     build: .
     env_file: .env
@@ -22,7 +40,7 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-undervolt}:${POSTGRES_PASSWORD:-undervolt}@db:5432/${POSTGRES_DB:-undervolt}
     command: >-
       sh -c "python manage.py migrate --noinput &&
-      exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --access-logfile -"
+      exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 180 --access-logfile -"
     ports:
       - "127.0.0.1:8000:8000"
     volumes:

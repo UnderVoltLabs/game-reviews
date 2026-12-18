@@ -28,7 +28,7 @@ The guard hooks recognize an agent through `.claude/hooks/agent_identity.py`. A 
 
 ## Commands
 
-Tests and `migrate` need PostgreSQL: start it first with `docker compose up -d db` (exposed on `127.0.0.1:5432`).
+`migrate` needs PostgreSQL: start it with `docker compose up -d db` (exposed on `127.0.0.1:5432`). Tests need the separate, ephemeral test server: `docker compose up -d db-test` (`127.0.0.1:5433`, data in tmpfs). It is separate because the test credentials are public, and the real database must never carry a test role.
 
 ```bash
 uv sync                                         # dependencies (dev included)
@@ -38,7 +38,7 @@ uv run ruff check . && uv run ruff format .     # lint + format
 uv run mypy .                                   # type checking (strict on defs)
 ```
 
-`pytest` and `mypy` use `config/settings_test.py`, which provides default `SECRET_KEY` and `DATABASE_URL` values: no `.env` needed. `manage.py` commands go through `config/settings.py`, which requires those variables:
+`pytest` and `mypy` use `config/settings_test.py`, which provides a default `SECRET_KEY` and sets `DATABASE_URL` from `TEST_DATABASE_URL` (default: the test-only `db-test` server), ignoring any exported `DATABASE_URL`; it refuses port 5432 or a user other than `undervolt`: no `.env` needed. `manage.py` commands go through `config/settings.py`, which requires those variables:
 
 ```bash
 set -a && source .env && set +a                 # or prefix with DJANGO_SETTINGS_MODULE=config.settings_test
@@ -59,10 +59,14 @@ Business code lives in `modules/<app>/` (Django apps `games`, `reviews`, `catalo
 - Services take keyword-only arguments and validate with `full_clean()` before `save()`. A review's score (0–10) is also enforced by a database `CheckConstraint`.
 
 Module roles:
-- `games`: `Game` model (title, platform, cover `ImageField` stored in `media/games/`).
-- `reviews`: `Review` model, plus the home page (`/`, `reviews:home`, template `templates/reviews/index.html`).
+- `games`: `Game` model (title, platform, cover `ImageField` stored in `media/games/`, ScreenScraper metadata) and `GameMedia` (kind, file in `media/games/media/`, position). Services: `GameMetadata`, `MediaFile(kind, path, extension)`, `GameDetail`, `save_game_metadata` (upsert by `screenscraper_id`, media replaced per kind) and `find_games_by_screenscraper_ids`.
+- `reviews`: `Review` model, plus the home page (`/`, `reviews:home`, template `templates/reviews/index.html`) and the game page (`/jeux/<id>/`, `reviews:game`).
 - `stats`: no model; `/stats/` returns the `templates/stats/_summary.html` fragment, loaded by HTMX (`hx-trigger="load"`) into the home chip's bottom row, as silkscreen marks (`<span>`s).
-- `catalog`: reserved for the upcoming ScreenScraper client (fetching cover art), empty for now.
+- `tags`: genre tags; services `set_game_genres` and `tags_for_games`.
+- `catalog`: the ScreenScraper client, parsing, services and the admin views at `admin/screenscraper/`. A game is imported once into the local database and `media/`; the public site is local-only and never calls ScreenScraper.
+  - Every ScreenScraper call (API and media) is serialized across gunicorn workers by an `fcntl.flock` on `screenscraper.lock` in the cache directory, because the account allows 1 thread; the lock waits at most 60 s, then raises `RateLimitedError`.
+  - API and media timeouts are 60 s, with a 10 s connect timeout; media hosts are pinned to an exact `MEDIA_HOSTS` list.
+  - An import has a 150 s deadline and a byte budget, kept under gunicorn's `--timeout 180`.
 
 Templates live in the root `templates/` directory (not inside apps), all extending `templates/base.html`.
 
@@ -70,13 +74,15 @@ Templates live in the root `templates/` directory (not inside apps), all extendi
 
 - Everything is read from the environment (`env_str`, `env_bool`, `env_list` in `config/settings.py`); `SECRET_KEY` and `DATABASE_URL` (dj-database-url format) are required.
 - `django_stubs_ext.monkeypatch()` is called at the top of settings: it is what allows `admin.ModelAdmin[Game]` or `QuerySet[Review]` at runtime.
+- Optional settings use `env_optional`: the `SCREENSCRAPER_*` keys (empty means the feature is disabled) and `CACHE_DIR` (shared `FileBasedCache`, default `var/cache` under the project root, which must stay private to the app user and never be a shared directory like `/tmp` since cache files are unpickled, so that the ScreenScraper throttle and cache work across gunicorn workers). The ScreenScraper client uses `httpx`.
+- Media serving: Django serves `MEDIA_URL` only when `DEBUG` is on. In production, a proxy must serve `media/` with `X-Content-Type-Options: nosniff`, a `sandbox` CSP, and `Content-Disposition: attachment` for PDFs.
 - Typing is enforced: mypy with `disallow_untyped_defs` (tests included), ruff with the `ANN` rules (except in `tests/`) and `D102`/`D103`/`D105`/`D200`, which enforce the one-line docstring rule. Migrations are excluded from ruff and mypy.
 
 ## Front-end
 
 - **Tailwind v4 via django-tailwind-cli** (standalone binary downloaded into `.django_tailwind_cli/`, no Node). Source: `frontend/tailwind.css`; generated output, ignored by git: `static/css/tailwind.css`. The source must stay outside `STATICFILES_DIRS` (`static/`), otherwise the package warns.
 - The `DESIGN.md` tokens live in the `@theme` block of `frontend/tailwind.css` (colors `bg`, `panel`, `trace`, `cyan`, `text-soft`…, fonts `font-display` = Michroma, `font-body` = Barlow, `font-mono` = Share Tech Mono, neon glow layers `--glow-near`/`--glow-mid`/`--glow-far`). All border radii are disabled (`--radius-*: initial`) except `--radius-disc`.
-- Custom components in `@layer components`: `.panel` (corners cut with `clip-path`; the background acts as the border and `::before` fills it), `.btn-primary`, `.score-disc` (a 10-segment gauge; score passed as `style="--score: N"`, which also sets its brightness and halo), `.bus-heading` (section titles plugged into a trace), `.tab` (active via `aria-current="page"`), `.label` (monospace uppercase labels and metadata), `.glow-title`, and the home scene (`.scene`, `.chip`, `.chip-pins-*`, `.chip-core` for the engraved logo and title, `.chip-logo`, `.chip-marks` for the silkscreen rows, `.trace-pulse`, neon `neon-ignition`/`hum` keyframes kept under 3 flashes a second, and a slow `breathe` on the chip title's halo copy (`::after`, needs `data-text`); the header bottom border is a trace lit by a pulse (`.site-header`, `.header-trace`, `.header-pulse`); markup in `templates/reviews/_scene.html`, whose trace coordinates must match the pin spacing in the CSS). The page background is a circuit-trace SVG pattern on `body`.
+- Custom components in `@layer components`: `.panel` (corners cut with `clip-path`; the background acts as the border and `::before` fills it), `.btn-primary`, `.score-disc` (a 10-segment gauge; score passed as `style="--score: N"`, which also sets its brightness and halo), `.bus-heading` (section titles plugged into a trace), `.tab` (active via `aria-current="page"`), `.label` (monospace uppercase labels and metadata), `.glow-title`, and the home scene (`.scene`, `.chip`, `.chip-pins-*`, `.chip-core` for the engraved logo and title, `.chip-logo`, `.chip-marks` for the silkscreen rows, `.trace-pulse`, neon `neon-ignition`/`hum` keyframes kept under 3 flashes a second, and a slow `breathe` on the chip title's halo copy (`::after`, needs `data-text`); the header bottom border is a trace lit by a pulse (`.site-header`, `.header-trace`, `.header-pulse`); markup in `templates/reviews/_scene.html`, whose trace coordinates must match the pin spacing in the CSS). The page background is a circuit-trace SVG pattern on `body`. Also: `.panel-still` (a framed panel that is not clickable, so it does not light up on hover: images, video, the sheet, the game hero), `.title-link` (card and featured titles: white Michroma, cyan underlined on hover), `a.label` (genre links: cyan, underlined), and the game page `.game-*` components (`.game-hero` with its `.game-fanart` duotone and `.game-wheel`, `.game-title`, `.game-review-grid`, `.game-cover`, `.game-sheet`, `.game-gallery`, `.game-video`; markup in `templates/reviews/game.html`). Colour images (fanart, screenshots, covers) are always framed in a panel and either dimmed (undervolted, lit on hover) or tinted cyan (the hero fanart's grey-and-cyan duotone under a gradient to `bg` that keeps the text at AA contrast); never a glow on a photo. `.image-slot` images are contained, not cropped.
 - Logo: the original is `frontend/brand/logo-source.jpg`; the served files in `static/img/` (`logo.png`, `favicon.ico`, `icon-192.png`, `apple-touch-icon.png`) are cut out of its black background (alpha from luminance) and committed. The header logo is decorative (`alt=""`).
 - htmx is served locally by django-htmx (`{% htmx_script %}`), not from a CDN. The CSRF token is sent through `hx-headers` on `<body>`. `request.htmx` is available in views (django-htmx middleware).
 

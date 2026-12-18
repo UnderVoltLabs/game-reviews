@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import Client
 from django.urls import reverse
+from pytest_django import DjangoAssertNumQueries
 
 from modules.games import services as games_services
 from modules.tags import services as tags_services
@@ -175,6 +176,219 @@ def test_add_game_to_tag_twice_is_idempotent() -> None:
 
     assert tags_services.list_tags()[0].game_count == 1
     assert [g.title for g in tags_services.tag_detail(slug="action").games] == ["A"]
+
+
+# services: set_game_genres
+
+
+def _genre_names(game_id: int) -> list[str]:
+    """Return the names of the genres of a game, sorted as tags_for_games returns them."""
+    return [tag.name for tag in tags_services.tags_for_games([game_id])[game_id]]
+
+
+@pytest.mark.django_db
+def test_set_game_genres_creates_and_links() -> None:
+    """Missing genres are created with a slugified name and linked to the game."""
+    game = games_services.create_game(title="A", platform="PC")
+
+    tags_services.set_game_genres(game_id=game.pk, names=["Plateforme", "Jeu de rôle"])
+
+    tags = {tag.name: tag for tag in tags_services.list_tags()}
+    assert set(tags) == {"Plateforme", "Jeu de rôle"}
+    assert tags["Plateforme"].slug == "plateforme"
+    assert tags["Jeu de rôle"].slug == "jeu-de-role"
+    assert all(tag.game_count == 1 for tag in tags.values())
+    assert _genre_names(game.pk) == ["Jeu de rôle", "Plateforme"]
+
+
+@pytest.mark.django_db
+def test_set_game_genres_is_case_insensitive_about_duplicates() -> None:
+    """Names that differ only by case make a single tag."""
+    game = games_services.create_game(title="A", platform="PC")
+
+    tags_services.set_game_genres(game_id=game.pk, names=["Action", "action", "ACTION", " Action "])
+
+    assert [(t.name, t.game_count) for t in tags_services.list_tags()] == [("Action", 1)]
+
+
+@pytest.mark.django_db
+def test_set_game_genres_reuses_existing_tag_by_name() -> None:
+    """An existing tag is found by name, whatever the case, and not duplicated."""
+    existing = tags_services.create_tag(name="Action", slug="action")
+    game = games_services.create_game(title="A", platform="PC")
+
+    tags_services.set_game_genres(game_id=game.pk, names=["ACTION"])
+
+    tags = tags_services.list_tags()
+    assert [(t.name, t.slug, t.game_count) for t in tags] == [("Action", "action", 1)]
+    assert existing.pk is not None
+
+
+@pytest.mark.django_db
+def test_set_game_genres_reuses_existing_tag_by_slug() -> None:
+    """A tag whose slug matches the slugified name is reused, keeping its own name."""
+    tags_services.create_tag(name="RPG", slug="role-playing")
+    game = games_services.create_game(title="A", platform="PC")
+
+    tags_services.set_game_genres(game_id=game.pk, names=["Role Playing"])
+
+    assert [(t.name, t.slug, t.game_count) for t in tags_services.list_tags()] == [
+        ("RPG", "role-playing", 1)
+    ]
+
+
+@pytest.mark.django_db
+def test_set_game_genres_slug_clash_never_makes_two_tags_with_one_slug() -> None:
+    """Two names with the same slug end up on a single tag (the slug is unique)."""
+    game = games_services.create_game(title="A", platform="PC")
+
+    tags_services.set_game_genres(game_id=game.pk, names=["Sci-Fi", "Sci Fi"])
+
+    tags = tags_services.list_tags()
+    assert len(tags) == 1
+    assert tags[0].slug == "sci-fi"
+    assert tags[0].game_count == 1
+
+
+@pytest.mark.django_db
+def test_set_game_genres_is_idempotent() -> None:
+    """Calling it twice with the same names keeps one tag and one link each."""
+    game = games_services.create_game(title="A", platform="PC")
+
+    tags_services.set_game_genres(game_id=game.pk, names=["Action", "Plateforme"])
+    tags_services.set_game_genres(game_id=game.pk, names=["Action", "Plateforme"])
+
+    assert [(t.name, t.game_count) for t in tags_services.list_tags()] == [
+        ("Action", 1),
+        ("Plateforme", 1),
+    ]
+
+
+@pytest.mark.django_db
+def test_set_game_genres_never_unlinks_manual_genres() -> None:
+    """Genres attached by hand stay linked when other genres are set."""
+    tags_services.create_tag(name="Culte", slug="culte")
+    game = games_services.create_game(title="A", platform="PC")
+    tags_services.add_game_to_tag(slug="culte", game_id=game.pk)
+
+    tags_services.set_game_genres(game_id=game.pk, names=["Action"])
+    tags_services.set_game_genres(game_id=game.pk, names=[])
+
+    assert _genre_names(game.pk) == ["Action", "Culte"]
+
+
+@pytest.mark.django_db
+def test_set_game_genres_only_links_the_given_game() -> None:
+    """Another game keeps its own genres and is not linked to the new ones."""
+    first = games_services.create_game(title="A", platform="PC")
+    other = games_services.create_game(title="B", platform="PC")
+
+    tags_services.set_game_genres(game_id=first.pk, names=["Action"])
+
+    assert _genre_names(first.pk) == ["Action"]
+    assert _genre_names(other.pk) == []
+
+
+@pytest.mark.django_db
+def test_set_game_genres_unknown_game_raises() -> None:
+    """An unknown game raises GameNotFoundError and creates no tag."""
+    with pytest.raises(games_services.GameNotFoundError):
+        tags_services.set_game_genres(game_id=999999, names=["Action"])
+
+    assert tags_services.list_tags() == []
+
+
+@pytest.mark.django_db
+def test_set_game_genres_ignores_empty_names() -> None:
+    """Empty and blank names are skipped; only empty names change nothing."""
+    game = games_services.create_game(title="A", platform="PC")
+
+    tags_services.set_game_genres(game_id=game.pk, names=["", "   ", "Action"])
+    tags_services.set_game_genres(game_id=game.pk, names=["", " "])
+
+    assert _genre_names(game.pk) == ["Action"]
+    assert len(tags_services.list_tags()) == 1
+
+
+@pytest.mark.django_db
+def test_set_game_genres_truncates_names_over_50_characters() -> None:
+    """A name over 50 characters is cut to 50 instead of failing."""
+    game = games_services.create_game(title="A", platform="PC")
+
+    tags_services.set_game_genres(game_id=game.pk, names=["x" * 60])
+    tags_services.set_game_genres(game_id=game.pk, names=["y" * 50])
+
+    assert sorted(len(name) for name in _genre_names(game.pk)) == [50, 50]
+    assert "x" * 50 in _genre_names(game.pk)
+
+
+@pytest.mark.django_db
+def test_set_game_genres_name_without_slug_characters_gets_a_fallback_slug() -> None:
+    """A name that slugifies to nothing still makes a valid tag."""
+    game = games_services.create_game(title="A", platform="PC")
+
+    tags_services.set_game_genres(game_id=game.pk, names=["!!!"])
+
+    tags = tags_services.list_tags()
+    assert len(tags) == 1
+    assert tags[0].name == "!!!"
+    assert tags[0].slug != ""
+
+
+# services: tags_for_games
+
+
+@pytest.mark.django_db
+def test_tags_for_games_every_id_is_a_key() -> None:
+    """Every requested id is a key, with an empty list when it has no tag or does not exist."""
+    tagged = games_services.create_game(title="A", platform="PC")
+    bare = games_services.create_game(title="B", platform="PC")
+    tags_services.set_game_genres(game_id=tagged.pk, names=["Action"])
+
+    result = tags_services.tags_for_games([tagged.pk, bare.pk, 999999])
+
+    assert set(result) == {tagged.pk, bare.pk, 999999}
+    assert [t.name for t in result[tagged.pk]] == ["Action"]
+    assert result[bare.pk] == []
+    assert result[999999] == []
+
+
+@pytest.mark.django_db
+def test_tags_for_games_empty_input() -> None:
+    """No ids gives an empty dict."""
+    assert tags_services.tags_for_games([]) == {}
+
+
+@pytest.mark.django_db
+def test_tags_for_games_sorted_by_name_with_counts() -> None:
+    """Tags are sorted by name (case-insensitive) and carry their game count."""
+    first = games_services.create_game(title="A", platform="PC")
+    second = games_services.create_game(title="B", platform="PC")
+    tags_services.set_game_genres(game_id=first.pk, names=["Beta", "alpha", "Charlie"])
+    tags_services.set_game_genres(game_id=second.pk, names=["Beta"])
+
+    tags = tags_services.tags_for_games([first.pk, second.pk])
+
+    assert [t.name for t in tags[first.pk]] == ["alpha", "Beta", "Charlie"]
+    assert [t.game_count for t in tags[first.pk]] == [1, 2, 1]
+    assert [t.name for t in tags[second.pk]] == ["Beta"]
+
+
+@pytest.mark.django_db
+def test_tags_for_games_uses_at_most_two_queries(
+    django_assert_max_num_queries: DjangoAssertNumQueries,
+) -> None:
+    """Fetching the tags of many games costs at most two queries."""
+    ids: list[int] = []
+    for index in range(6):
+        game = games_services.create_game(title=f"G{index}", platform="PC")
+        tags_services.set_game_genres(game_id=game.pk, names=["Action", f"Genre {index}"])
+        ids.append(game.pk)
+
+    with django_assert_max_num_queries(2):
+        result = tags_services.tags_for_games(ids)
+
+    assert all(len(result[game_id]) == 2 for game_id in ids)
 
 
 # views

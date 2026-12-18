@@ -6,4 +6,5 @@ app_name = "reviews"
 
 urlpatterns = [
     path("", views.home, name="home"),
+    path("jeux/<int:game_id>/", views.game, name="game"),
 ]

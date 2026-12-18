@@ -1,0 +1,49 @@
+{
+  "header": {"APIversion": "2.0", "success": "true"},
+  "response": {
+    "jeu": {
+      "id": "3",
+      "romid": "0",
+      "notgame": "false",
+      "noms": [
+        {"region": "us", "text": "Sonic the Hedgehog"},
+        {"region": "eu", "text": "Sonic the Hedgehog"},
+        {"region": "jp", "text": "ソニック・ザ・ヘッジホッグ"}
+      ],
+      "systeme": {"id": "1", "text": "Megadrive"},
+      "editeur": {"id": "20", "text": "Sega"},
+      "developpeur": {"id": "30", "text": "Sonic Team"},
+      "joueurs": {"text": "1"},
+      "note": {"text": "17"},
+      "synopsis": [
+        {"langue": "en", "text": "Dr. Robotnik has stolen the Chaos Emeralds."},
+        {"langue": "fr", "text": "Le Dr Robotnik a volé les Émeraudes du Chaos."}
+      ],
+      "dates": [
+        {"region": "us", "text": "1991-06-23"},
+        {"region": "eu", "text": "1991-06-23"},
+        {"region": "jp", "text": "1991-07-26"}
+      ],
+      "genres": [
+        {"id": "5", "nomcourt": "plateforme", "principale": "1", "parentid": "0",
+         "noms": [{"langue": "en", "text": "Platform"}, {"langue": "fr", "text": "Plateforme"}]},
+        {"id": "9", "nomcourt": "action", "principale": "0", "parentid": "0",
+         "noms": [{"langue": "en", "text": "Action"}]}
+      ],
+      "medias": [
+        {"type": "box-2D", "parent": "jeu", "region": "eu", "format": "png", "url": "https://api.screenscraper.fr/api2/mediaJeu.php?devid=X&devpassword=X&softname=x&systemeid=1&jeuid=3&media=box-2D(eu)"},
+        {"type": "box-2D", "parent": "jeu", "region": "us", "format": "png", "url": "https://api.screenscraper.fr/api2/mediaJeu.php?devid=X&devpassword=X&softname=x&systemeid=1&jeuid=3&media=box-2D(us)"},
+        {"type": "box-3D", "parent": "jeu", "region": "eu", "format": "png", "url": "https://api.screenscraper.fr/api2/mediaJeu.php?systemeid=1&jeuid=3&media=box-3D(eu)"},
+        {"type": "wheel", "parent": "jeu", "region": "wor", "format": "png", "url": "https://api.screenscraper.fr/api2/mediaJeu.php?systemeid=1&jeuid=3&media=wheel(wor)"},
+        {"type": "ss", "parent": "jeu", "region": "wor", "format": "png", "url": "https://api.screenscraper.fr/api2/mediaJeu.php?systemeid=1&jeuid=3&media=ss1"},
+        {"type": "ss", "parent": "jeu", "region": "wor", "format": "png", "url": "https://api.screenscraper.fr/api2/mediaJeu.php?systemeid=1&jeuid=3&media=ss2"},
+        {"type": "sstitle", "parent": "jeu", "region": "wor", "format": "png", "url": "https://api.screenscraper.fr/api2/mediaJeu.php?systemeid=1&jeuid=3&media=sstitle"},
+        {"type": "fanart", "parent": "jeu", "region": "wor", "format": "jpg", "url": "https://api.screenscraper.fr/api2/mediaJeu.php?systemeid=1&jeuid=3&media=fanart"},
+        {"type": "support-2D", "parent": "jeu", "region": "eu", "format": "png", "url": "https://api.screenscraper.fr/api2/mediaJeu.php?systemeid=1&jeuid=3&media=support-2D(eu)"},
+        {"type": "video-normalized", "parent": "jeu", "region": "wor", "format": "mp4", "url": "https://api.screenscraper.fr/api2/mediaVideoJeu.php?systemeid=1&jeuid=3&media=video-normalized"},
+        {"type": "video", "parent": "jeu", "region": "wor", "format": "mp4", "url": "https://api.screenscraper.fr/api2/mediaVideoJeu.php?systemeid=1&jeuid=3&media=video"},
+        {"type": "manuel", "parent": "jeu", "region": "eu", "format": "pdf", "url": "https://api.screenscraper.fr/api2/mediaManuelJeu.php?systemeid=1&jeuid=3&media=manuel(eu)"}
+      ]
+    }
+  }
+}

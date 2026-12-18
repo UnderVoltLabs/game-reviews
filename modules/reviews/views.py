@@ -1,6 +1,7 @@
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import render
 
+from modules.games.services import GameNotFoundError
 from modules.reviews import services
 
 HOME_GRID_SIZE = 9
@@ -15,5 +16,27 @@ def home(request: HttpRequest) -> HttpResponse:
         {
             "featured": reviews.featured,
             "cards": reviews.grid,
+        },
+    )
+
+
+def game(request: HttpRequest, game_id: int) -> HttpResponse:
+    """Render the full local page of one game, or 404 when it does not exist."""
+    try:
+        page = services.game_page(game_id=game_id)
+    except GameNotFoundError as error:
+        raise Http404("Jeu introuvable") from error
+    media = page.detail.media
+    return render(
+        request,
+        "reviews/game.html",
+        {
+            "page": page,
+            "game": page.detail,
+            "genres": page.genres,
+            "review": page.review,
+            "review_body": page.review_body,
+            "media": media,
+            "cover_url": page.cover_url,
         },
     )
