@@ -1,0 +1,10 @@
+{% load i18n %}{% comment %}
+Header language switcher: the same page in each language. A live filter (htmx, hx-push-url)
+re-sends it with oob=True so its links follow the filtered URL.
+{% endcomment %}<nav id="lang-switch" aria-label="{% translate "Langue" %}" class="lang-switch"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <ul class="lang-switch-pins">
+    {% for link in language_links %}
+      <li><a href="{{ link.url }}" class="lang-option" hreflang="{{ link.code }}" lang="{{ link.code }}" title="{{ link.name }}"{% if link.current %} aria-current="true"{% endif %}><span aria-hidden="true">{{ link.code|upper }}</span><span class="sr-only">{{ link.name }}</span></a></li>
+    {% endfor %}
+  </ul>
+</nav>

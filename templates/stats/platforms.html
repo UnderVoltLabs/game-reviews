@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load i18n static %}
 
 {% block head %}
   <script src="{% static 'stats/vendor/chart.umd.min.js' %}" defer></script>
@@ -8,31 +8,31 @@
 
 {% block content %}
 <section aria-labelledby="stats-plateformes">
-  <h1 id="stats-plateformes" class="bus-heading page-title mb-8">Note moyenne par plateforme</h1>
+  <h1 id="stats-plateformes" class="bus-heading page-title mb-8">{% translate "Note moyenne par plateforme" %}</h1>
   {% if averages %}
     {{ data|json_script:"platform-scores" }}
     <div class="glow-frame">
       <div class="panel p-4 sm:p-8">
         <div class="platform-chart">
-          <canvas id="platform-chart" role="img" aria-label="Graphique en barres : note moyenne sur 10 pour chacune des {{ averages|length }} plateformes. Les valeurs sont détaillées dans le tableau ci-dessous."></canvas>
+          <canvas id="platform-chart" role="img" data-dataset-label="{% translate "Note moyenne" %}" aria-label="{% blocktranslate trimmed count count=averages|length %}Graphique en barres : note moyenne sur 10 pour {{ count }} plateforme. La valeur est détaillée dans le tableau ci-dessous.{% plural %}Graphique en barres : note moyenne sur 10 pour chacune des {{ count }} plateformes. Les valeurs sont détaillées dans le tableau ci-dessous.{% endblocktranslate %}"></canvas>
         </div>
       </div>
     </div>
     <div class="mt-8 overflow-x-auto">
     <table class="platform-table">
-      <caption class="label">Note moyenne par plateforme</caption>
+      <caption class="label">{% translate "Note moyenne par plateforme" %}</caption>
       <thead>
         <tr>
-          <th scope="col">Plateforme</th>
-          <th scope="col">Note moyenne</th>
-          <th scope="col">Reviews</th>
+          <th scope="col">{% translate "Plateforme" %}</th>
+          <th scope="col">{% translate "Note moyenne" %}</th>
+          <th scope="col">{% translate "Reviews" %}</th>
         </tr>
       </thead>
       <tbody>
         {% for item in averages %}
           <tr>
             <th scope="row">{{ item.platform }}</th>
-            <td>{{ item.average_score|floatformat:1 }} sur 10</td>
+            <td>{% blocktranslate trimmed with score=item.average_score|floatformat:1 %}{{ score }} sur 10{% endblocktranslate %}</td>
             <td>{{ item.review_count }}</td>
           </tr>
         {% endfor %}
@@ -42,7 +42,7 @@
   {% else %}
     <div class="glow-frame">
       <div class="panel p-8">
-        <p class="text-text-soft">Pas encore de review à mesurer.</p>
+        <p class="text-text-soft">{% translate "Pas encore de review à mesurer." %}</p>
       </div>
     </div>
   {% endif %}

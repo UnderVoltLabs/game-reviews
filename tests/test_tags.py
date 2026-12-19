@@ -3,10 +3,12 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import Client
 from django.urls import reverse
+from django.utils import translation
 from pytest_django import DjangoAssertNumQueries
 
 from modules.games import services as games_services
 from modules.tags import services as tags_services
+from modules.tags.models import Tag
 
 XSS = "<script>alert(1)</script>"
 ESCAPED_XSS = "&lt;script&gt;alert(1)&lt;/script&gt;"
@@ -333,6 +335,137 @@ def test_set_game_genres_name_without_slug_characters_gets_a_fallback_slug() -> 
     assert len(tags) == 1
     assert tags[0].name == "!!!"
     assert tags[0].slug != ""
+
+
+# services: set_game_genres, English names
+
+
+def _english_genre_names(game_id: int) -> list[str]:
+    """Return the genre names of a game as the English site shows them."""
+    with translation.override("en"):
+        return _genre_names(game_id)
+
+
+@pytest.mark.django_db
+def test_set_game_genres_fills_english_names() -> None:
+    """New genres get their English name, stripped; French pages keep the French name."""
+    game = games_services.create_game(title="A", platform="PC")
+
+    tags_services.set_game_genres(
+        game_id=game.pk,
+        names=["Plateforme", "Course"],
+        english_names={"Plateforme": "  Platform  ", "Course": "Racing"},
+    )
+
+    assert _english_genre_names(game.pk) == ["Platform", "Racing"]
+    with translation.override("fr"):
+        assert _genre_names(game.pk) == ["Course", "Plateforme"]
+
+
+@pytest.mark.django_db
+def test_set_game_genres_fills_the_english_name_of_an_existing_tag() -> None:
+    """An existing tag without an English name gets one on the next call."""
+    game = games_services.create_game(title="A", platform="PC")
+    tags_services.set_game_genres(game_id=game.pk, names=["Plateforme"])
+    assert _english_genre_names(game.pk) == ["Plateforme"]
+
+    tags_services.set_game_genres(
+        game_id=game.pk, names=["Plateforme"], english_names={"Plateforme": "Platform"}
+    )
+
+    assert _english_genre_names(game.pk) == ["Platform"]
+
+
+@pytest.mark.django_db
+def test_set_game_genres_never_overwrites_an_admin_typed_english_name(client: Client) -> None:
+    """An English name typed in the admin survives an import that brings another one."""
+    tag = tags_services.create_tag(name="Plateforme", slug="plateforme")
+    game = games_services.create_game(title="A", platform="PC")
+    admin = get_user_model().objects.create_superuser("admin", "admin@example.com", "pw")
+    client.force_login(admin)
+    response = client.post(
+        reverse("admin:tags_tag_change", args=[tag.pk]),
+        {"name": "Plateforme", "name_en": "Platformer", "slug": "plateforme", "games": []},
+    )
+    assert response.status_code == 302
+
+    tags_services.set_game_genres(
+        game_id=game.pk, names=["Plateforme"], english_names={"Plateforme": "Platform"}
+    )
+
+    assert _english_genre_names(game.pk) == ["Platformer"]
+
+
+@pytest.mark.django_db
+def test_set_game_genres_matches_english_names_case_insensitively() -> None:
+    """The English name is found whatever the case of its key or of the stored tag name."""
+    tags_services.create_tag(name="Plateforme", slug="plateforme")
+    game = games_services.create_game(title="A", platform="PC")
+
+    tags_services.set_game_genres(
+        game_id=game.pk, names=["plateforme"], english_names={"PLATEFORME": "Platform"}
+    )
+
+    assert _english_genre_names(game.pk) == ["Platform"]
+    assert [t.name for t in tags_services.list_tags()] == ["Plateforme"]
+
+
+@pytest.mark.django_db
+def test_set_game_genres_truncates_english_names_to_50_characters() -> None:
+    """An English name over 50 characters is cut to 50 instead of failing."""
+    game = games_services.create_game(title="A", platform="PC")
+
+    tags_services.set_game_genres(
+        game_id=game.pk, names=["Plateforme"], english_names={"Plateforme": "e" * 60}
+    )
+
+    assert _english_genre_names(game.pk) == ["e" * 50]
+
+
+@pytest.mark.django_db
+def test_set_game_genres_english_name_of_a_truncated_genre() -> None:
+    """A genre name cut to 50 characters still gets the English name given for it."""
+    game = games_services.create_game(title="A", platform="PC")
+    long_name = "Jeu de plates-formes et d'action en défilement horizontal"
+    assert len(long_name) > 50
+
+    tags_services.set_game_genres(
+        game_id=game.pk, names=[long_name], english_names={long_name: "Side-scroller"}
+    )
+
+    assert _english_genre_names(game.pk) == ["Side-scroller"]
+
+
+@pytest.mark.django_db
+def test_set_game_genres_ignores_blank_and_unknown_english_names() -> None:
+    """A blank English name is not stored; one for a name not given creates no tag."""
+    game = games_services.create_game(title="A", platform="PC")
+
+    tags_services.set_game_genres(
+        game_id=game.pk,
+        names=["Plateforme"],
+        english_names={"Plateforme": "   ", "Course": "Racing"},
+    )
+
+    assert _english_genre_names(game.pk) == ["Plateforme"]
+    assert [t.name for t in tags_services.list_tags()] == ["Plateforme"]
+
+
+@pytest.mark.django_db
+def test_set_game_genres_validates_a_tag_before_storing_its_english_name() -> None:
+    """An invalid stored tag makes the English fill raise; nothing is linked or saved."""
+    # A legacy row no service would accept (invalid slug), written straight to the table.
+    Tag.objects.create(name="Plateforme", slug="pas un slug")
+    game = games_services.create_game(title="A", platform="PC")
+
+    with pytest.raises(ValidationError):
+        tags_services.set_game_genres(
+            game_id=game.pk, names=["Plateforme"], english_names={"Plateforme": "Platform"}
+        )
+
+    assert _genre_names(game.pk) == []
+    with translation.override("en"):
+        assert [t.name for t in tags_services.list_tags()] == ["Plateforme"]
 
 
 # services: tags_for_games

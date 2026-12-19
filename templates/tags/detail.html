@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% load i18n %}
 
 {% block title %}{{ tag.name }}{% endblock %}
 
 {% block content %}
 <section aria-labelledby="genre">
-  <p class="mb-4"><a href="{% url 'tags:list' %}" class="label link">Tous les genres</a></p>
+  <p class="mb-4"><a href="{% url 'tags:list' %}" class="label link">{% translate "Tous les genres" %}</a></p>
   <h1 id="genre" class="bus-heading page-title mb-8">{{ tag.name }}</h1>
   {% if games %}
     <ul class="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
@@ -20,7 +21,7 @@
   {% else %}
     <div class="glow-frame">
       <div class="panel p-8">
-        <p class="text-text-soft">Aucun jeu dans ce genre pour le moment.</p>
+        <p class="text-text-soft">{% translate "Aucun jeu dans ce genre pour le moment." %}</p>
       </div>
     </div>
   {% endif %}

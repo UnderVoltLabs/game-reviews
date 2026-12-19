@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load l10n static %}
+{% load i18n l10n static %}
 
 {% block head %}{% if media.video %}<script src="{% static 'js/game-video.js' %}" defer></script>{% endif %}{% endblock %}
 
@@ -13,19 +13,19 @@
     <div class="game-hero-body">
       <div class="game-hero-text">
         {% if media.wheel %}
-          <img src="{{ media.wheel.0 }}" alt="Logo de {{ game.title }}" class="game-wheel">
+          <img src="{{ media.wheel.0 }}" alt="{% blocktranslate trimmed with title=game.title %}Logo de {{ title }}{% endblocktranslate %}" class="game-wheel">
         {% endif %}
         <h1 class="game-title">{{ game.title }}</h1>
         <dl class="game-specs">
-          <div><dt class="label">Plateforme</dt><dd>{{ game.platform }}</dd></div>
-          {% if game.release_date %}<div><dt class="label">Date de sortie</dt><dd><time datetime="{{ game.release_date|date:'Y-m-d' }}">{{ game.release_date|date:"j F Y" }}</time></dd></div>{% endif %}
-          {% if game.developer %}<div><dt class="label">Développeur</dt><dd>{{ game.developer }}</dd></div>{% endif %}
-          {% if game.publisher %}<div><dt class="label">Éditeur</dt><dd>{{ game.publisher }}</dd></div>{% endif %}
-          {% if game.players %}<div><dt class="label">Joueurs</dt><dd>{{ game.players }}</dd></div>{% endif %}
-          {% if game.community_rating is not None %}<div><dt class="label">Note de la communauté</dt><dd>{{ game.community_rating|floatformat:1 }}/10</dd></div>{% endif %}
+          <div><dt class="label">{% translate "Plateforme" %}</dt><dd>{{ game.platform }}</dd></div>
+          {% if game.release_date %}<div><dt class="label">{% translate "Date de sortie" %}</dt><dd><time datetime="{{ game.release_date|date:'Y-m-d' }}">{{ game.release_date|date:"DATE_FORMAT" }}</time></dd></div>{% endif %}
+          {% if game.developer %}<div><dt class="label">{% translate "Développeur" %}</dt><dd>{{ game.developer }}</dd></div>{% endif %}
+          {% if game.publisher %}<div><dt class="label">{% translate "Éditeur" %}</dt><dd>{{ game.publisher }}</dd></div>{% endif %}
+          {% if game.players %}<div><dt class="label">{% translate "Joueurs" %}</dt><dd>{{ game.players }}</dd></div>{% endif %}
+          {% if game.community_rating is not None %}<div><dt class="label">{% translate "Note de la communauté" %}</dt><dd>{{ game.community_rating|floatformat:1 }}/10</dd></div>{% endif %}
           {% if genres %}
             <div>
-              <dt class="label">Genres</dt>
+              <dt class="label">{% translate "Genres" %}</dt>
               <dd>
                 <ul class="flex flex-wrap gap-x-3 gap-y-1">
                   {% for genre in genres %}<li><a href="{% url 'tags:detail' genre.slug %}" class="label">{{ genre.name }}</a></li>{% endfor %}
@@ -38,13 +38,13 @@
       {% if media.video %}
         {# Without JavaScript the native controls stay; game-video.js removes them, loops the video and tries the sound first #}
         <figure class="game-screen panel panel-still" data-game-video>
-          <video class="game-video" controls loop playsinline preload="metadata"{% if media.fanart %} poster="{{ media.fanart.0 }}"{% endif %} aria-label="Vidéo de {{ game.title }}">
+          <video class="game-video" controls loop playsinline preload="metadata"{% if media.fanart %} poster="{{ media.fanart.0 }}"{% endif %} aria-label="{% blocktranslate trimmed with title=game.title %}Vidéo de {{ title }}{% endblocktranslate %}">
             <source src="{{ media.video.0 }}" type="video/mp4">
-            Votre navigateur ne peut pas lire cette vidéo.
+            {% translate "Votre navigateur ne peut pas lire cette vidéo." %}
           </video>
-          <div class="game-screen-controls" role="group" aria-label="Commandes de la vidéo" hidden>
-            <button type="button" class="game-screen-btn" data-video-sound>Activer le son</button>
-            <button type="button" class="game-screen-btn" data-video-toggle>Pause</button>
+          <div class="game-screen-controls" role="group" aria-label="{% translate "Commandes de la vidéo" %}" hidden>
+            <button type="button" class="game-screen-btn" data-video-sound data-label-unmute="{% translate "Activer le son" %}" data-label-mute="{% translate "Couper le son" %}">{% translate "Activer le son" %}</button>
+            <button type="button" class="game-screen-btn" data-video-toggle data-label-play="{% translate "Lecture" %}" data-label-pause="{% translate "Pause" %}">{% translate "Pause" %}</button>
           </div>
         </figure>
       {% endif %}
@@ -53,30 +53,30 @@
 
   {# 2. The review: synopsis as the intro, then the criteria woven with the stills #}
   <section aria-labelledby="review-titre" class="game-review mb-12">
-    <h2 id="review-titre" class="bus-heading mb-8 text-2xl leading-snug">Notre review</h2>
+    <h2 id="review-titre" class="bus-heading mb-8 text-2xl leading-snug">{% translate "Notre review" %}</h2>
 
     {# Lead: the synopsis as the standfirst, the cover and score beside it when there is room #}
     <div class="game-review-lead">
-      {% if game.synopsis %}
+      {% if synopsis %}
         <div class="game-intro mb-10">
-          <h3 id="synopsis-titre" class="label mb-2">Synopsis</h3>
-          <p class="max-w-prose text-text-soft">{{ game.synopsis|linebreaksbr }}</p>
+          <h3 id="synopsis-titre" class="label mb-2">{% translate "Synopsis" %}</h3>
+          <p class="max-w-prose text-text-soft"{% if synopsis_lang %} lang="{{ synopsis_lang }}"{% endif %}>{{ synopsis|linebreaksbr }}</p>
         </div>
       {% endif %}
 
       <div class="game-review-head mb-10">
         {% if cover_url %}
           <div class="panel panel-still image-slot self-start">
-            <img src="{{ cover_url }}" alt="Jaquette de {{ game.title }}" class="game-cover" loading="lazy">
+            <img src="{{ cover_url }}" alt="{% blocktranslate trimmed with title=game.title %}Jaquette de {{ title }}{% endblocktranslate %}" class="game-cover" loading="lazy">
           </div>
         {% endif %}
         {% if review %}
           <div class="flex items-center gap-5">
-            <div class="score-disc score-disc-lg" style="--score: {{ review.score|unlocalize }}" role="img" aria-label="Note : {{ review.score|floatformat:"-1" }} sur 10"><span class="score-ring"></span>{{ review.score|floatformat:"-1" }}</div>
-            <time class="label" datetime="{{ review.published_on|date:'Y-m-d' }}">{{ review.published_on|date:"j F Y" }}</time>
+            <div class="score-disc score-disc-lg" style="--score: {{ review.score|unlocalize }}" role="img" aria-label="{% blocktranslate trimmed with score=review.score|floatformat:"-1" %}Note : {{ score }} sur 10{% endblocktranslate %}"><span class="score-ring"></span>{{ review.score|floatformat:"-1" }}</div>
+            <time class="label" datetime="{{ review.published_on|date:'Y-m-d' }}">{{ review.published_on|date:"DATE_FORMAT" }}</time>
           </div>
         {% else %}
-          <p class="text-text-soft">Pas encore de review pour ce jeu.</p>
+          <p class="text-text-soft">{% translate "Pas encore de review pour ce jeu." %}</p>
         {% endif %}
       </div>
     </div>
@@ -87,11 +87,11 @@
           <div class="game-review-row{% if row.image %} game-review-row-still{% endif %}">
             <dl class="criteria">
               <div class="criterion">
-                <dt class="label">{{ row.criterion.name }}{% if row.criterion.weight > 1 %} <span class="criterion-weight" aria-hidden="true">×{{ row.criterion.weight }}</span><span class="sr-only">, coefficient {{ row.criterion.weight }}</span>{% endif %}</dt>
+                <dt class="label">{{ row.criterion.name }}{% if row.criterion.weight > 1 %} <span class="criterion-weight" aria-hidden="true">×{{ row.criterion.weight }}</span><span class="sr-only">{% blocktranslate trimmed with weight=row.criterion.weight %}, coefficient {{ weight }}{% endblocktranslate %}</span>{% endif %}</dt>
                 {% if row.criterion.score is not None %}
-                  <dd class="criterion-value"><span class="criterion-gauge" style="--score: {{ row.criterion.score }}" aria-hidden="true"></span><span class="criterion-score">{{ row.criterion.score }}<span class="sr-only"> sur 10</span></span></dd>
+                  <dd class="criterion-value"><span class="criterion-gauge" style="--score: {{ row.criterion.score }}" aria-hidden="true"></span><span class="criterion-score">{{ row.criterion.score }}<span class="sr-only">{% translate " sur 10" %}</span></span></dd>
                 {% else %}
-                  <dd class="criterion-value criterion-na">Non applicable</dd>
+                  <dd class="criterion-value criterion-na">{% translate "Non applicable" %}</dd>
                 {% endif %}
               </div>
             </dl>
@@ -112,7 +112,7 @@
     {% endif %}
 
     {% if media.manual %}
-      <p class="mt-10"><span class="glow-frame"><a href="{{ media.manual.0 }}" class="btn-primary" download rel="noopener">Manuel (PDF)</a></span></p>
+      <p class="mt-10"><span class="glow-frame"><a href="{{ media.manual.0 }}" class="btn-primary" download rel="noopener">{% translate "Manuel (PDF)" %}</a></span></p>
     {% endif %}
   </section>
 </article>

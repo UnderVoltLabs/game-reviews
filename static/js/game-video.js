@@ -79,8 +79,17 @@
       }
     };
     const render = () => {
-      setLabel(soundButton, video.muted ? "Activer le son" : "Couper le son");
-      setLabel(toggleButton, video.paused ? "Lecture" : "Pause");
+      // Labels come translated from the page (data-label-*), French when missing.
+      const sound = soundButton.dataset;
+      const toggle = toggleButton.dataset;
+      setLabel(
+        soundButton,
+        video.muted ? sound.labelUnmute || "Activer le son" : sound.labelMute || "Couper le son",
+      );
+      setLabel(
+        toggleButton,
+        video.paused ? toggle.labelPlay || "Lecture" : toggle.labelPause || "Pause",
+      );
     };
 
     // A broken or unsupported file: give the native controls back and drop the custom ones.

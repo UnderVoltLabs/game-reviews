@@ -218,16 +218,55 @@ def import_game(
                         players=info.players,
                         synopsis=info.synopsis,
                         community_rating=info.rating,
+                        synopsis_en=info.synopsis_en,
                     ),
                     media=files,
                 )
                 if info.genres:
-                    tags_services.set_game_genres(game_id=saved.game_id, names=list(info.genres))
+                    tags_services.set_game_genres(
+                        game_id=saved.game_id,
+                        names=list(info.genres),
+                        english_names=dict(info.genres_en),
+                    )
         except Exception:
             if saved is not None:
                 games_services.delete_stored_files(names=saved.new_files)
             raise
     return saved.game_id
+
+
+@dataclass(frozen=True, slots=True)
+class EnglishTexts:
+    """What fill_english_texts found and stored for one game."""
+
+    synopsis_stored: bool
+    has_english_synopsis: bool
+    genre_count: int
+
+
+def fill_english_texts(*, game_id: int, client: ScreenScraperClient | None = None) -> EnglishTexts:
+    """Fetch only a game's texts (no media) and fill its missing English synopsis and genres."""
+    detail = games_services.get_game_detail(game_id)
+    if detail.screenscraper_id is None:
+        raise ScreenScraperError(
+            "Ce jeu n'a pas été importé depuis ScreenScraper : rien à actualiser."
+        )
+    client = client or ScreenScraperClient()
+    # fresh: a cached GameInfo may predate the English fields.
+    info = client.get_game(
+        game_id=detail.screenscraper_id, system_id=detail.screenscraper_system_id, fresh=True
+    )
+    with transaction.atomic():
+        stored = games_services.set_english_synopsis(game_id=game_id, synopsis_en=info.synopsis_en)
+        if info.genres:
+            tags_services.set_game_genres(
+                game_id=game_id, names=list(info.genres), english_names=dict(info.genres_en)
+            )
+    return EnglishTexts(
+        synopsis_stored=stored,
+        has_english_synopsis=bool(info.synopsis_en),
+        genre_count=len(info.genres_en),
+    )
 
 
 def refresh_game(*, game_id: int, client: ScreenScraperClient | None = None) -> int:

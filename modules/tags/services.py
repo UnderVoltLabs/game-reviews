@@ -1,13 +1,14 @@
 """Public API of the tags module. Other modules go through here, never through models.py."""
 
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from django.db import transaction
 from django.db.models import Count
 from django.utils.text import slugify
 
+from config.i18n import localized
 from modules.games import services as games_services
 from modules.games.services import GameSummary
 from modules.tags.models import Tag
@@ -45,10 +46,11 @@ def create_tag(*, name: str, slug: str) -> Tag:
 
 def list_tags() -> list[TagSummary]:
     """Return all tags with their game count, ordered by name."""
-    return [
-        TagSummary(name=tag.name, slug=tag.slug, game_count=tag.game_count)
-        for tag in Tag.objects.annotate(game_count=Count("games")).order_by("name")
+    summaries = [
+        TagSummary(name=localized(tag.name, tag.name_en), slug=tag.slug, game_count=tag.game_count)
+        for tag in Tag.objects.annotate(game_count=Count("games"))
     ]
+    return sorted(summaries, key=lambda t: t.name.casefold())
 
 
 def tag_detail(*, slug: str) -> TagDetail:
@@ -56,7 +58,7 @@ def tag_detail(*, slug: str) -> TagDetail:
     tag = _get_tag(slug)
     summaries = games_services.get_game_summaries(tag.games.values_list("pk", flat=True))
     games = sorted(summaries.values(), key=lambda game: game.title.lower())
-    return TagDetail(name=tag.name, slug=tag.slug, games=games)
+    return TagDetail(name=localized(tag.name, tag.name_en), slug=tag.slug, games=games)
 
 
 def add_game_to_tag(*, slug: str, game_id: int) -> None:
@@ -66,8 +68,10 @@ def add_game_to_tag(*, slug: str, game_id: int) -> None:
     tag.games.add(game.pk)
 
 
-def set_game_genres(*, game_id: int, names: list[str]) -> None:
-    """Find or create a tag per name and link the game; idempotent, never unlinks."""
+def set_game_genres(
+    *, game_id: int, names: list[str], english_names: Mapping[str, str] | None = None
+) -> None:
+    """Find or create a tag per name, fill missing English names, link the game; never unlinks."""
     game = games_services.get_game(game_id)
     max_len = Tag._meta.get_field("name").max_length or 50
     cleaned: dict[str, str] = {}
@@ -76,7 +80,9 @@ def set_game_genres(*, game_id: int, names: list[str]) -> None:
         if name:
             cleaned.setdefault(name.casefold(), name)
     with transaction.atomic():
-        tag_ids = [_find_or_create_tag(name).pk for name in cleaned.values()]
+        tags = [_find_or_create_tag(name) for name in cleaned.values()]
+        _fill_english_names(tags, english_names or {})
+        tag_ids = [tag.pk for tag in tags]
         Tag.games.through.objects.bulk_create(
             [Tag.games.through(tag_id=tag_id, game_id=game.pk) for tag_id in tag_ids],
             ignore_conflicts=True,
@@ -95,12 +101,30 @@ def tags_for_games(game_ids: Iterable[int]) -> dict[int, list[TagSummary]]:
         by_tag[tag_id].append(game_id)
     tags = Tag.objects.filter(pk__in=by_tag).annotate(game_count=Count("games"))
     for tag in tags:
-        summary = TagSummary(name=tag.name, slug=tag.slug, game_count=tag.game_count)
+        summary = TagSummary(
+            name=localized(tag.name, tag.name_en), slug=tag.slug, game_count=tag.game_count
+        )
         for game_id in by_tag[tag.pk]:
             result[game_id].append(summary)
     for summaries in result.values():
         summaries.sort(key=lambda t: t.name.lower())
     return result
+
+
+def _fill_english_names(tags: list[Tag], english_names: Mapping[str, str]) -> None:
+    """Store the English name of each tag that has none yet, never overwriting one."""
+    name_len = Tag._meta.get_field("name").max_length or 50
+    by_name = {
+        name.strip()[:name_len].strip().casefold(): english.strip()
+        for name, english in english_names.items()
+    }
+    max_len = Tag._meta.get_field("name_en").max_length or 50
+    for tag in tags:
+        english = by_name.get(tag.name.casefold(), "")[:max_len].strip()
+        if english and not tag.name_en:
+            tag.name_en = english
+            tag.full_clean()
+            tag.save(update_fields=["name_en"])
 
 
 def _find_or_create_tag(name: str) -> Tag:

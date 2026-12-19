@@ -1,5 +1,5 @@
-{% comment %}Silkscreen marks on the home chip. No review: nothing, the empty state below says it.{% endcomment %}
+{% load i18n %}{% comment %}Silkscreen marks on the home chip. No review: nothing, the empty state below says it.{% endcomment %}
 {% if stats.review_count %}
-  <span>{{ stats.review_count }} review{{ stats.review_count|pluralize }}</span>
-  <span>Note moyenne {{ stats.average_score|floatformat:1 }} sur 10</span>
+  <span>{% blocktranslate trimmed count count=stats.review_count %}{{ count }} review{% plural %}{{ count }} reviews{% endblocktranslate %}</span>
+  <span>{% blocktranslate trimmed with score=stats.average_score|floatformat:1 %}Note moyenne {{ score }} sur 10{% endblocktranslate %}</span>
 {% endif %}

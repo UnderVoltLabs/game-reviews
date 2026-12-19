@@ -1,0 +1,228 @@
+# English translation of Undervolt Review. The msgids are the French texts of the site.
+msgid ""
+msgstr ""
+"Project-Id-Version: undervolt-review\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Aller au contenu"
+msgstr "Skip to content"
+
+msgid "Navigation principale"
+msgstr "Main navigation"
+
+msgid "Reviews"
+msgstr "Reviews"
+
+msgid "Stats"
+msgstr "Stats"
+
+msgid "Genres"
+msgstr "Genres"
+
+msgid "Langue"
+msgstr "Language"
+
+msgid "Moins de volts, plus d'avis."
+msgstr "Fewer volts, more verdicts."
+
+msgid "Des jeux testés à pleine charge, notés sur 10."
+msgstr "Games tested under full load, scored out of 10."
+
+msgid "Mise sous tension…"
+msgstr "Powering up…"
+
+msgid "Trier et filtrer"
+msgstr "Sort and filter"
+
+msgid "Voir toutes les reviews"
+msgstr "See all reviews"
+
+msgid "Sur le banc d'essai"
+msgstr "On the test bench"
+
+msgid "Meilleurs critères"
+msgstr "Top criteria"
+
+msgid "Déjà testés"
+msgstr "Already tested"
+
+msgid "Aucun jeu sur le banc pour l'instant."
+msgstr "No game on the bench yet."
+
+msgid "Écrire une review"
+msgstr "Write a review"
+
+msgid "Jaquette de %(title)s"
+msgstr "Box art of %(title)s"
+
+msgid "Note : %(score)s sur 10"
+msgstr "Score: %(score)s out of 10"
+
+msgid ", coefficient %(weight)s"
+msgstr ", weight %(weight)s"
+
+msgid " sur 10"
+msgstr " out of 10"
+
+msgid "Logo de %(title)s"
+msgstr "%(title)s logo"
+
+msgid "Plateforme"
+msgstr "Platform"
+
+msgid "Date de sortie"
+msgstr "Release date"
+
+msgid "Développeur"
+msgstr "Developer"
+
+msgid "Éditeur"
+msgstr "Publisher"
+
+msgid "Joueurs"
+msgstr "Players"
+
+msgid "Note de la communauté"
+msgstr "Community rating"
+
+msgid "Vidéo de %(title)s"
+msgstr "%(title)s video"
+
+msgid "Votre navigateur ne peut pas lire cette vidéo."
+msgstr "Your browser cannot play this video."
+
+msgid "Commandes de la vidéo"
+msgstr "Video controls"
+
+msgid "Activer le son"
+msgstr "Sound on"
+
+msgid "Couper le son"
+msgstr "Sound off"
+
+msgid "Lecture"
+msgstr "Play"
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "Notre review"
+msgstr "Our review"
+
+msgid "Synopsis"
+msgstr "Synopsis"
+
+msgid "Pas encore de review pour ce jeu."
+msgstr "No review for this game yet."
+
+msgid "Non applicable"
+msgstr "Not applicable"
+
+msgid "Manuel (PDF)"
+msgstr "Manual (PDF)"
+
+msgid "Capture d'écran de %(title)s"
+msgstr "Screenshot of %(title)s"
+
+msgid "Écran titre de %(title)s"
+msgstr "%(title)s title screen"
+
+msgid "Support de %(title)s"
+msgstr "%(title)s game media"
+
+msgid "Note moyenne %(score)s sur 10"
+msgstr "Average score %(score)s out of 10"
+
+msgid "Note moyenne par plateforme"
+msgstr "Average score by platform"
+
+msgid "Note moyenne"
+msgstr "Average score"
+
+msgid "%(score)s sur 10"
+msgstr "%(score)s out of 10"
+
+msgid "Pas encore de review à mesurer."
+msgstr "No review to measure yet."
+
+msgid "Tous les genres"
+msgstr "All genres"
+
+msgid "Aucun jeu dans ce genre pour le moment."
+msgstr "No game in this genre yet."
+
+msgid "Aucun genre pour le moment."
+msgstr "No genre yet."
+
+msgid "Filtrer"
+msgstr "Filter"
+
+msgid "%(label)s : %(error)s"
+msgstr "%(label)s: %(error)s"
+
+msgid "Seules les %(max)s premières reviews sont affichées : affinez les filtres."
+msgstr "Only the first %(max)s reviews are shown: narrow the filters."
+
+msgid "Aucune review ne correspond à ces filtres."
+msgstr "No review matches these filters."
+
+msgid "Plus récentes"
+msgstr "Most recent"
+
+msgid "Meilleures notes"
+msgstr "Highest scores"
+
+msgid "Moins bonnes notes"
+msgstr "Lowest scores"
+
+msgid "Note minimale"
+msgstr "Minimum score"
+
+msgid "Note maximale"
+msgstr "Maximum score"
+
+msgid "Trier par"
+msgstr "Sort by"
+
+msgid "Toutes"
+msgstr "All"
+
+msgid "La note minimale ne peut pas dépasser la note maximale."
+msgstr "The minimum score cannot exceed the maximum score."
+
+msgid "stats/"
+msgstr "stats/"
+
+msgid "filtres/"
+msgstr "filters/"
+
+msgid "genres/"
+msgstr "genres/"
+
+msgid "jeux/<int:game_id>/"
+msgstr "games/<int:game_id>/"
+
+msgid "plateformes/"
+msgstr "platforms/"
+
+msgid "formulaire/"
+msgstr "form/"
+
+msgid "%(count)s review"
+msgid_plural "%(count)s reviews"
+msgstr[0] "%(count)s review"
+msgstr[1] "%(count)s reviews"
+
+msgid "%(count)s jeu"
+msgid_plural "%(count)s jeux"
+msgstr[0] "%(count)s game"
+msgstr[1] "%(count)s games"
+
+msgid "Graphique en barres : note moyenne sur 10 pour %(count)s plateforme. La valeur est détaillée dans le tableau ci-dessous."
+msgid_plural "Graphique en barres : note moyenne sur 10 pour chacune des %(count)s plateformes. Les valeurs sont détaillées dans le tableau ci-dessous."
+msgstr[0] "Bar chart: average score out of 10 for %(count)s platform. The value is listed in the table below."
+msgstr[1] "Bar chart: average score out of 10 for each of the %(count)s platforms. The values are listed in the table below."

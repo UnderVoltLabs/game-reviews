@@ -1,4 +1,5 @@
 from django.urls import path
+from django.utils.translation import gettext_lazy as _
 
 from modules.stats import views
 
@@ -6,5 +7,5 @@ app_name = "stats"
 
 urlpatterns = [
     path("", views.summary, name="summary"),
-    path("plateformes/", views.platforms, name="platforms"),
+    path(_("plateformes/"), views.platforms, name="platforms"),
 ]

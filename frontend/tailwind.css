@@ -162,6 +162,62 @@
     text-shadow: var(--glow-near), var(--glow-mid), var(--glow-far);
   }
 
+  /* Language switcher: a jumper on a row of pins. Two abutting cells (FR, EN), each in a 1px
+     line-idle frame on a solid panel (no traces under the letters), led by a 5px square pad,
+     the pin. Idle: muted text (5.6:1 on panel), line-idle pin. The active language
+     (aria-current="true") carries the cap: cyan frame, text and pin (15:1 on panel), the pin
+     alone glowing; never filled. Hover on an idle cell: cyan text and pin, no frame, no glow.
+     Focus: the global ring. Cells are 2.5rem (45px) tall for touch. */
+  .lang-switch-pins {
+    display: flex;
+  }
+  .lang-switch-pins > li + li {
+    margin-left: -1px; /* abutting frames share one 1px rule */
+  }
+  .lang-option {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    padding: 0 0.875rem 0 0.75rem;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+    background-color: var(--color-panel);
+    border: 1px solid var(--color-line-idle);
+    transition: color 150ms linear;
+  }
+  .lang-option::before {
+    content: "";
+    flex: none;
+    width: 5px;
+    height: 5px;
+    background-color: var(--color-line-idle);
+    transition: background-color 150ms linear;
+  }
+  .lang-option:hover {
+    color: var(--color-cyan);
+  }
+  .lang-option:hover::before {
+    background-color: var(--color-cyan);
+  }
+  .lang-option[aria-current="true"] {
+    z-index: 1; /* its cyan frame covers the shared rule */
+    color: var(--color-cyan);
+    border-color: var(--color-cyan);
+  }
+  .lang-option[aria-current="true"]::before {
+    background-color: var(--color-cyan);
+    box-shadow: var(--glow-near);
+  }
+  .lang-option:focus-visible {
+    z-index: 2;
+  }
+
   /* Label: monospace, uppercase, like PCB silkscreen; never for paragraphs */
   .label {
     font-family: var(--font-mono);

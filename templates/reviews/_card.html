@@ -1,9 +1,9 @@
-{% load l10n %}
+{% load i18n l10n %}
 <li class="glow-frame">
   <article class="panel flex h-full flex-col gap-4 p-4">
     <div class="image-slot aspect-[3/4] w-full overflow-hidden">
       {% if card.box_3d_url or card.image_url %}
-        <img src="{% firstof card.box_3d_url card.image_url %}" alt="Jaquette de {{ card.game_title }}" class="h-full w-full object-contain" loading="lazy">
+        <img src="{% firstof card.box_3d_url card.image_url %}" alt="{% blocktranslate trimmed with title=card.game_title %}Jaquette de {{ title }}{% endblocktranslate %}" class="h-full w-full object-contain" loading="lazy">
       {% endif %}
     </div>
     <div class="flex items-start justify-between gap-4">
@@ -12,7 +12,7 @@
         <p class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
           <span class="label">{{ card.platform }}</span>
           {% if card.release_year %}<span class="label">{{ card.release_year }}</span>{% endif %}
-          <time class="label" datetime="{{ card.published_on|date:'Y-m-d' }}">{{ card.published_on|date:"j F Y" }}</time>
+          <time class="label" datetime="{{ card.published_on|date:'Y-m-d' }}">{{ card.published_on|date:"DATE_FORMAT" }}</time>
         </p>
         {% if card.genres %}
           <ul class="mt-1 flex flex-wrap gap-x-3 gap-y-1">
@@ -20,7 +20,7 @@
           </ul>
         {% endif %}
       </div>
-      <div class="score-disc" style="--score: {{ card.score|unlocalize }}" role="img" aria-label="Note : {{ card.score|floatformat:"-1" }} sur 10"><span class="score-ring"></span>{{ card.score|floatformat:"-1" }}</div>
+      <div class="score-disc" style="--score: {{ card.score|unlocalize }}" role="img" aria-label="{% blocktranslate trimmed with score=card.score|floatformat:"-1" %}Note : {{ score }} sur 10{% endblocktranslate %}"><span class="score-ring"></span>{{ card.score|floatformat:"-1" }}</div>
     </div>
   </article>
 </li>

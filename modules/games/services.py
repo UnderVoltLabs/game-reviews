@@ -58,6 +58,7 @@ class GameMetadata:
     players: str
     synopsis: str
     community_rating: float | None
+    synopsis_en: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +98,7 @@ class GameDetail:
     screenscraper_id: int | None
     screenscraper_system_id: int | None
     media: dict[str, list[str]]
+    synopsis_en: str = ""
 
 
 class GameNotFoundError(Exception):
@@ -172,6 +174,7 @@ def get_game_detail(game_id: int) -> GameDetail:
         screenscraper_id=game.screenscraper_id,
         screenscraper_system_id=game.screenscraper_system_id,
         media=media,
+        synopsis_en=game.synopsis_en,
     )
 
 
@@ -242,6 +245,9 @@ def save_game_metadata(*, metadata: GameMetadata, media: list[MediaFile]) -> Sav
             game.developer = _truncate(Game, "developer", metadata.developer)
             game.players = _truncate(Game, "players", metadata.players)
             game.synopsis = metadata.synopsis
+            # Kept when the source has none, so a refresh never wipes one typed in the admin.
+            if metadata.synopsis_en:
+                game.synopsis_en = metadata.synopsis_en
             game.community_rating = (
                 Decimal(str(metadata.community_rating)).quantize(Decimal("0.1"))
                 if metadata.community_rating is not None
@@ -284,6 +290,23 @@ def save_game_metadata(*, metadata: GameMetadata, media: list[MediaFile]) -> Sav
 def delete_stored_files(*, names: Iterable[str]) -> None:
     """Delete the given names from default storage; never raises, errors are logged."""
     _delete_files([(default_storage, name) for name in names])
+
+
+def list_imported_game_ids() -> list[int]:
+    """Return the ids of the games imported from ScreenScraper, oldest first."""
+    return list(
+        Game.objects.filter(screenscraper_id__isnull=False)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+
+
+def set_english_synopsis(*, game_id: int, synopsis_en: str) -> bool:
+    """Store an English synopsis only where the game has none yet; return True if stored."""
+    text = synopsis_en.strip()
+    if not text:
+        return False
+    return bool(Game.objects.filter(pk=game_id, synopsis_en="").update(synopsis_en=text))
 
 
 def find_games_by_screenscraper_ids(*, screenscraper_ids: Iterable[int]) -> dict[int, int]:

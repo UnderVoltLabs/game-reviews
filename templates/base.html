@@ -1,5 +1,5 @@
-{% load static tailwind_cli django_htmx %}<!DOCTYPE html>
-<html lang="fr">
+{% load i18n static tailwind_cli django_htmx %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,12 +11,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Michroma&family=Share+Tech+Mono&display=swap">
-  {% tailwind_css %}
+  {% for link in language_links %}<link rel="alternate" hreflang="{{ link.code }}" href="{{ link.absolute_url }}">
+  {% endfor %}{% for link in language_links %}{% if link.code == "fr" %}<link rel="alternate" hreflang="x-default" href="{{ link.absolute_url }}">
+  {% endif %}{% endfor %}{% tailwind_css %}
   {% htmx_script %}
   {% block head %}{% endblock %}
 </head>
 <body class="flex min-h-screen flex-col text-text" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
-  <a href="#contenu" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:bg-panel focus:px-4 focus:py-2">Aller au contenu</a>
+  <a href="#contenu" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:bg-panel focus:px-4 focus:py-2">{% translate "Aller au contenu" %}</a>
 
   <header class="site-header border-b border-line-dim">
     <span class="header-trace" aria-hidden="true"></span>
@@ -26,12 +28,18 @@
         <img src="{% static 'img/logo.png' %}" alt="" width="40" height="40" class="size-10 shrink-0">
         Undervolt Review
       </a>
-      <nav aria-label="Navigation principale" class="flex gap-8">
+      <div class="flex flex-wrap items-center gap-x-8 gap-y-4">
+      <nav aria-label="{% translate "Navigation principale" %}" class="flex gap-8">
         {% url 'reviews:home' as home_url %}
-        <a href="{{ home_url }}" class="tab"{% if request.path == home_url %} aria-current="page"{% endif %}>Reviews</a>
-        <a href="{% url 'stats:platforms' %}" class="tab"{% if request.path|slice:":7" == "/stats/" %} aria-current="page"{% endif %}>Stats</a>
-        <a href="{% url 'tags:list' %}" class="tab"{% if request.path|slice:":8" == "/genres/" %} aria-current="page"{% endif %}>Genres</a>
+        {% with section=request.resolver_match.namespace %}
+        <a href="{{ home_url }}" class="tab"{% if request.path == home_url %} aria-current="page"{% endif %}>{% translate "Reviews" %}</a>
+        <a href="{% url 'stats:platforms' %}" class="tab"{% if section == "stats" %} aria-current="page"{% endif %}>{% translate "Stats" %}</a>
+        <a href="{% url 'tags:list' %}" class="tab"{% if section == "tags" %} aria-current="page"{% endif %}>{% translate "Genres" %}</a>
+        {% endwith %}
       </nav>
+      {# Language switcher: the same page in each language (plain links, no JavaScript) #}
+      {% include "_language_switch.html" %}
+      </div>
     </div>
   </header>
 
@@ -40,7 +48,7 @@
   </main>
 
   <footer class="border-t border-line-dim">
-    <p class="label mx-auto max-w-6xl px-4 py-8 sm:px-8">Moins de volts, plus d'avis.</p>
+    <p class="label mx-auto max-w-6xl px-4 py-8 sm:px-8">{% translate "Moins de volts, plus d'avis." %}</p>
   </footer>
 </body>
 </html>

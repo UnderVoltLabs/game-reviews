@@ -1,28 +1,28 @@
 {% extends "base.html" %}
-{% load l10n %}
+{% load i18n l10n %}
 
 {% block content %}
 {% include "reviews/_scene.html" %}
 
 <section aria-labelledby="trier-filtrer" class="mb-20">
-  <h2 id="trier-filtrer" class="bus-heading mb-8 text-2xl leading-snug">Trier et filtrer</h2>
+  <h2 id="trier-filtrer" class="bus-heading mb-8 text-2xl leading-snug">{% translate "Trier et filtrer" %}</h2>
   <div class="glow-frame">
     <div class="panel p-6">
       <div hx-get="{% url 'filters:form' %}" hx-trigger="load" class="min-h-[24rem] sm:min-h-[14rem] lg:min-h-[4.25rem]"></div>
-      <p class="mt-6"><a href="{% url 'filters:results' %}" class="link">Voir toutes les reviews</a></p>
+      <p class="mt-6"><a href="{% url 'filters:results' %}" class="link">{% translate "Voir toutes les reviews" %}</a></p>
     </div>
   </div>
 </section>
 
 {% if featured %}
   <section aria-labelledby="banc-essai" class="mb-20">
-    <h2 id="banc-essai" class="bus-heading mb-8 text-2xl leading-snug">Sur le banc d'essai</h2>
+    <h2 id="banc-essai" class="bus-heading mb-8 text-2xl leading-snug">{% translate "Sur le banc d'essai" %}</h2>
     <div class="glow-frame">
       <article class="panel">
         <div class="grid grid-cols-1 gap-8 p-6 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] md:items-end md:p-8">
           <div class="image-slot aspect-[3/4] w-full overflow-hidden">
             {% if featured.box_3d_url or featured.image_url %}
-              <img src="{% firstof featured.box_3d_url featured.image_url %}" alt="Jaquette de {{ featured.game_title }}" class="h-full w-full object-contain">
+              <img src="{% firstof featured.box_3d_url featured.image_url %}" alt="{% blocktranslate trimmed with title=featured.game_title %}Jaquette de {{ title }}{% endblocktranslate %}" class="h-full w-full object-contain">
             {% endif %}
           </div>
           <div class="flex flex-col gap-6">
@@ -32,7 +32,7 @@
                 <p class="mt-2 flex flex-wrap gap-x-6 gap-y-1">
                   <span class="label">{{ featured.platform }}</span>
                   {% if featured.release_year %}<span class="label">{{ featured.release_year }}</span>{% endif %}
-                  <time class="label" datetime="{{ featured.published_on|date:'Y-m-d' }}">{{ featured.published_on|date:"j F Y" }}</time>
+                  <time class="label" datetime="{{ featured.published_on|date:'Y-m-d' }}">{{ featured.published_on|date:"DATE_FORMAT" }}</time>
                 </p>
                 {% if featured.genres %}
                   <ul class="mt-2 flex flex-wrap gap-x-3 gap-y-1">
@@ -40,15 +40,15 @@
                   </ul>
                 {% endif %}
               </div>
-              <div class="score-disc score-disc-lg" style="--score: {{ featured.score|unlocalize }}" role="img" aria-label="Note : {{ featured.score|floatformat:"-1" }} sur 10"><span class="score-ring"></span>{{ featured.score|floatformat:"-1" }}</div>
+              <div class="score-disc score-disc-lg" style="--score: {{ featured.score|unlocalize }}" role="img" aria-label="{% blocktranslate trimmed with score=featured.score|floatformat:"-1" %}Note : {{ score }} sur 10{% endblocktranslate %}"><span class="score-ring"></span>{{ featured.score|floatformat:"-1" }}</div>
             </div>
             {% if featured_criteria %}
-              <h4 class="sr-only">Meilleurs critères</h4>
+              <h4 class="sr-only">{% translate "Meilleurs critères" %}</h4>
               <dl class="criteria featured-criteria">
                 {% for criterion in featured_criteria %}
                   <div class="criterion">
-                    <dt class="label">{{ criterion.name }}{% if criterion.weight > 1 %} <span class="criterion-weight" aria-hidden="true">×{{ criterion.weight }}</span><span class="sr-only">, coefficient {{ criterion.weight }}</span>{% endif %}</dt>
-                    <dd class="criterion-value"><span class="criterion-gauge" style="--score: {{ criterion.score }}" aria-hidden="true"></span><span class="criterion-score">{{ criterion.score }}<span class="sr-only"> sur 10</span></span></dd>
+                    <dt class="label">{{ criterion.name }}{% if criterion.weight > 1 %} <span class="criterion-weight" aria-hidden="true">×{{ criterion.weight }}</span><span class="sr-only">{% blocktranslate trimmed with weight=criterion.weight %}, coefficient {{ weight }}{% endblocktranslate %}</span>{% endif %}</dt>
+                    <dd class="criterion-value"><span class="criterion-gauge" style="--score: {{ criterion.score }}" aria-hidden="true"></span><span class="criterion-score">{{ criterion.score }}<span class="sr-only">{% translate " sur 10" %}</span></span></dd>
                   </div>
                 {% endfor %}
               </dl>
@@ -61,7 +61,7 @@
 
   {% if cards %}
     <section aria-labelledby="deja-testes">
-      <h2 id="deja-testes" class="bus-heading mb-8 text-2xl leading-snug">Déjà testés</h2>
+      <h2 id="deja-testes" class="bus-heading mb-8 text-2xl leading-snug">{% translate "Déjà testés" %}</h2>
       <ul class="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
         {% for card in cards %}
           {% include "reviews/_card.html" %}
@@ -73,8 +73,8 @@
   <div class="glow-frame">
     <div class="panel">
       <div class="flex flex-col items-start gap-4 p-8">
-        <p class="text-text-soft">Aucun jeu sur le banc pour l'instant.</p>
-        <span class="glow-frame"><a href="{% url 'admin:reviews_review_add' %}" class="btn-primary">Écrire une review</a></span>
+        <p class="text-text-soft">{% translate "Aucun jeu sur le banc pour l'instant." %}</p>
+        <span class="glow-frame"><a href="{% url 'admin:reviews_review_add' %}" class="btn-primary">{% translate "Écrire une review" %}</a></span>
       </div>
     </div>
   </div>
