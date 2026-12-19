@@ -797,8 +797,8 @@
     font-size: clamp(1.375rem, 1vw + 1rem, 1.875rem);
   }
 
-  /* Stills: framed, contained (never cropped) on the slot colour, undervolted at rest (see the
-     hover block below) */
+  /* Stills: framed, contained (never cropped) on the slot colour, at full brightness (never a
+     filter on a photo) */
   .game-still > img {
     max-height: 32rem;
     object-fit: contain;
@@ -973,32 +973,6 @@
   .filter-form option {
     background-color: var(--color-bg);
     color: var(--color-text);
-  }
-
-  /* Undervolted covers: dimmed at rest, full power on hover or focus of their panel.
-     Pointer devices only: on touch screens the covers stay fully lit. */
-  @media (hover: hover) {
-    .glow-frame .image-slot img {
-      filter: brightness(0.62) saturate(0.55);
-      transition: filter 300ms linear;
-    }
-    .glow-frame:hover .image-slot img,
-    .glow-frame:focus-within .image-slot img {
-      filter: none;
-    }
-    /* Game page: the cover and the stills follow the same rule, per frame (the video screen
-       does not: it is the board's one powered display) */
-    .game-still > img,
-    .game-cover {
-      filter: brightness(0.62) saturate(0.55);
-      transition: filter 300ms linear;
-    }
-    .game-still:hover > img,
-    .game-still:focus-within > img,
-    .panel:hover > .game-cover,
-    .panel:focus-within > .game-cover {
-      filter: none;
-    }
   }
 
   /* Section heading plugged into a bus: a trace from the page's left edge ends on a cyan pad
