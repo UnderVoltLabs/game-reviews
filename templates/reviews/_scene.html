@@ -1,4 +1,4 @@
-{% load static %}{% comment %}
+{% load i18n static %}{% comment %}
 Home scene: a processor seen from above. The traces leave the side pins (centers at 48 + 24k px
 from the top of the chip body, see .chip-pins in frontend/tailwind.css) and run to the page edges.
 Each side SVG is 600x312 px, the chip body's minimum height, pinned to its top (so the traces
@@ -38,11 +38,11 @@ wide screens the outer trace ends show their pads.
         <img src="{% static 'img/logo.png' %}" alt="" width="96" height="96" class="chip-logo">
         <div>
           <h1 id="titre-site" class="glow-title chip-title" data-text="Undervolt Review">Undervolt Review</h1>
-          <p class="mt-4 text-text-soft">Des jeux testés à pleine charge, notés sur 10.</p>
+          <p class="mt-4 text-text-soft">{% translate "Des jeux testés à pleine charge, notés sur 10." %}</p>
         </div>
       </div>
       <div class="chip-marks label" hx-get="{% url 'stats:summary' %}" hx-trigger="load" hx-swap="innerHTML">
-        <span>Mise sous tension…</span>
+        <span>{% translate "Mise sous tension…" %}</span>
       </div>
     </div>
   </div>

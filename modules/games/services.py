@@ -58,6 +58,7 @@ class GameMetadata:
     players: str
     synopsis: str
     community_rating: float | None
+    synopsis_en: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +98,7 @@ class GameDetail:
     screenscraper_id: int | None
     screenscraper_system_id: int | None
     media: dict[str, list[str]]
+    synopsis_en: str = ""
 
 
 class GameNotFoundError(Exception):
@@ -172,6 +174,7 @@ def get_game_detail(game_id: int) -> GameDetail:
         screenscraper_id=game.screenscraper_id,
         screenscraper_system_id=game.screenscraper_system_id,
         media=media,
+        synopsis_en=game.synopsis_en,
     )
 
 
@@ -242,6 +245,9 @@ def save_game_metadata(*, metadata: GameMetadata, media: list[MediaFile]) -> Sav
             game.developer = _truncate(Game, "developer", metadata.developer)
             game.players = _truncate(Game, "players", metadata.players)
             game.synopsis = metadata.synopsis
+            # Kept when the source has none, so a refresh never wipes one typed in the admin.
+            if metadata.synopsis_en:
+                game.synopsis_en = metadata.synopsis_en
             game.community_rating = (
                 Decimal(str(metadata.community_rating)).quantize(Decimal("0.1"))
                 if metadata.community_rating is not None

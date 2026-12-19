@@ -38,6 +38,7 @@ class GameAdmin(admin.ModelAdmin[Game]):
                     "developer",
                     "players",
                     "synopsis",
+                    "synopsis_en",
                     "community_rating",
                     "screenscraper_id",
                 ]

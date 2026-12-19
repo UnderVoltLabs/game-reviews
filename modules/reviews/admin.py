@@ -14,8 +14,8 @@ from modules.reviews.models import Criterion, CriterionScore, Review
 
 @admin.register(Criterion)
 class CriterionAdmin(admin.ModelAdmin[Criterion]):
-    list_display = ["name", "slug", "position", "weight"]
-    list_editable = ["position", "weight"]
+    list_display = ["name", "name_en", "slug", "position", "weight"]
+    list_editable = ["name_en", "position", "weight"]
     prepopulated_fields = {"slug": ["name"]}
 
     def save_model(self, request: HttpRequest, obj: Criterion, form: Any, change: bool) -> None:

@@ -32,7 +32,8 @@
       data: {
         labels: rows.map(function (r) { return r.platform; }),
         datasets: [{
-          label: "Note moyenne",
+          // Translated by the page (data-dataset-label), French when missing.
+          label: canvas.dataset.datasetLabel || "Note moyenne",
           data: rows.map(function (r) { return r.average; }),
           backgroundColor: bar,
           borderColor: bar,
@@ -40,6 +41,8 @@
         }]
       },
       options: {
+        // Numbers in the page language (7,4 in French, 7.4 in English).
+        locale: document.documentElement.lang || "fr",
         responsive: true,
         animation: reduced ? false : undefined,
         font: { family: font },

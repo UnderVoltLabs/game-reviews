@@ -13,6 +13,9 @@ class Criterion(models.Model):
     """One rating criterion, shared by every review (graphics, playability...)."""
 
     name = models.CharField("nom", max_length=60, unique=True)
+    name_en = models.CharField(
+        "nom anglais", max_length=60, blank=True, help_text="Pour la version anglaise du site."
+    )
     slug = models.SlugField("identifiant", max_length=60, unique=True)
     position = models.PositiveSmallIntegerField("ordre", default=0)
     weight = models.PositiveSmallIntegerField(

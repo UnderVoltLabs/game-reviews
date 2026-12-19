@@ -128,6 +128,16 @@ components:
     color: "{colors.muted}"       # 5,6:1 sur panel
     border: "{colors.line-idle}"  # filet de 1 px, 3,5:1 sur panel
     rounded: "{rounded.none}"
+  lang-switch:                    # sélecteur de langue de l'en-tête, lu comme un cavalier (jumper)
+    font: "{typography.label}"    # Share Tech Mono 13,5 px, codes « FR » / « EN »
+    housing: "{colors.panel}"     # fond plein : les pistes du fond ne passent pas sous le texte
+    border: "{colors.line-idle}"  # 1 px, 3,6:1 sur bg, 3:1 sur trace
+    idle-text: "{colors.muted}"   # 5,6:1 sur panel
+    pin: "5px, {colors.line-idle} au repos, {colors.cyan} actif ou au survol"
+    active: "texte et contour {colors.cyan} (15:1 sur panel), pastille avec glow near"
+    hover-text: "{colors.cyan}"   # 15:1 sur panel
+    min-height: 45px              # 2,5 rem
+    rounded: "{rounded.none}"
   button-primary:
     background: "{colors.cyan}"
     color: "{colors.bg}"
@@ -169,6 +179,7 @@ Le site est une carte mère vue de dessus, dans le noir. Les panneaux sont des c
 - **Liens dans le texte** (`.link`) : cyan souligné, blanc au survol. Titre de page (`.page-title`) : Michroma fluide, `clamp`.
 - **Logo** : une puce vue de dessus, broches sur les quatre côtés, coin de la broche 1 coupé, avec un « V » tracé en pistes à l'intérieur. Il est cyan sur fond transparent et porte déjà son propre halo : on ne lui ajoute pas de `glow`. L'original est dans `frontend/brand/logo-source.jpg`. Les versions servies sont dans `static/img/`, détourées : l'opacité vient de la luminosité, pour que le halo se pose sur les pistes du fond sans carré noir. Dans l'en-tête, il est à gauche du nom du site, 40 px de haut ; sur le capot de la puce, 64 px sur mobile et 96 px sur grand écran. Toujours décoratif (`alt=""` : le nom du site, juste à côté, porte le sens). Il sert aussi de favicon.
 - **En-tête** : sa bordure basse est une piste. Quand la souris ou le focus clavier entre dans l'en-tête, une impulsion de courant la parcourt de gauche à droite (`header-pulse`, la même que sur les pistes de la scène), puis la piste s'allume en cyan avec son halo `glow` tant qu'on reste dans l'en-tête. Pas de cœur blanc, pas de déploiement, pas de vibration.
+- **Sélecteur de langue** (`.lang-switch`, en-tête, après les onglets) : le site existe en français (sans préfixe d'URL) et en anglais (sous `/en/`, chemins traduits) ; le sélecteur mène à la même page dans l'autre langue, par de simples liens. Il se lit comme un **cavalier** (jumper) sur une rangée de broches : deux cases accolées « FR » et « EN » en Share Tech Mono, chacune dans un filet `line-idle` de 1 px sur fond `panel` plein (les pistes du fond ne passent pas sous les lettres), précédée d'une pastille carrée de 5 px, la broche. Au repos : texte `muted` (5,6:1 sur `panel`), broche `line-idle`. La langue active (`aria-current="true"`) porte le cavalier : contour de sa case, texte et broche en cyan (15:1 sur `panel`), la broche seule avec le halo proche ; jamais de fond plein, pour ne pas rivaliser avec le logo ni l'onglet actif. Au survol, une case inactive passe son texte et sa broche au cyan, sans halo ni contour. Aucun arrondi, focus clavier par l'anneau lumineux global, cases de 45 px de haut au moins (cible tactile). Le texte visible est le code ; le nom de la langue est lu par les lecteurs d'écran (et en infobulle). Sur mobile, l'en-tête passe à la ligne (`flex-wrap`) : le sélecteur suit les onglets sur leur ligne s'il tient, sinon il prend la ligne suivante, calé à gauche avec eux, sans jamais réduire l'écart entre les onglets. Seule animation : la couleur au survol (150 ms), coupée sous `prefers-reduced-motion`.
 - **Étiquettes** : plateforme, date, pied de page : en `label` (monospace, majuscules, couleur `muted`), chacune séparée, sans point médian.
 - **Néon** : tout ce qui est sous tension brille, fort. Halo `glow` en trois couches (proche, moyen, lointain bleu) sur le titre, l'onglet actif, le disque de note, les impulsions et le contour de focus. La puce est alimentée : son contour cyan rayonne en permanence, et le titre gravé dessus porte en plus l'`aura`. Les panneaux et le bouton s'allument au survol ou au focus : contour cyan et halo qui suit les coins coupés. Les pistes restent éteintes (`line-idle`) : seul le courant brille. Après l'allumage, le halo diffus du titre de la puce respire lentement (`breathe`) ; le cœur blanc du texte ne bouge jamais.
 
@@ -180,6 +191,7 @@ Humour hardware léger : quelques clins d'œil (banc d'essai, mise sous tension,
 - Chargement : « Mise sous tension… », le seul moment où la puce porte deux clins d'œil. Vide : « Aucun jeu sur le banc pour l'instant. »
 - Pied de page : « Moins de volts, plus d'avis. »
 - Les actions gardent des verbes simples qui disent ce qui se passe (« Écrire une review ») ; les erreurs expliquent le problème et la solution, sans blague.
+- **Deux langues** : le site existe en français et en anglais. Tout texte d'interface passe par la traduction de Django (`{% translate %}`, `gettext`) : jamais de texte en dur dans une seule langue. L'anglais suit les mêmes règles de ton : clair d'abord, un clin d'œil hardware par bloc au plus, verbes simples, casse de phrase, pas de traduction mot à mot d'un jeu de mots qui ne tient pas en anglais (on en trouve un équivalent, ou on dit les choses simplement). Les codes du sélecteur (« FR », « EN ») ne se traduisent pas.
 
 ## Typo
 Michroma (large, technique) pour le titre, les titres de section, les noms de jeux et les chiffres des notes (disque et critères). Barlow pour le texte. Share Tech Mono pour les étiquettes et métadonnées courtes, toujours en majuscules. Jamais Michroma ni Share Tech Mono pour un paragraphe.

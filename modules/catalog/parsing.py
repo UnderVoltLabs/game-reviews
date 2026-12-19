@@ -72,6 +72,9 @@ class GameInfo:
     rating: float | None
     genres: tuple[str, ...]
     medias: tuple[MediaRef, ...]
+    synopsis_en: str = ""
+    # (genre name as stored, its English name), for the genres that have one.
+    genres_en: tuple[tuple[str, str], ...] = ()
 
 
 def strip_credentials(url: str) -> str:
@@ -254,6 +257,25 @@ def select_medias(raw_medias: Any) -> tuple[MediaRef, ...]:
     return tuple(selected)
 
 
+def _english(items: Any) -> str:
+    """Return the English text of a [{langue: lang, text: ...}] list, or an empty string."""
+    for entry in (_dict(item) for item in _list(items)):
+        if entry.get("langue") == "en" and _text(entry):
+            return _text(entry)
+    return ""
+
+
+def _genres_en(raw: Any) -> tuple[tuple[str, str], ...]:
+    """Pair each genre name, as _genres picks it, with its English name when there is one."""
+    pairs: dict[str, str] = {}
+    for genre in _list(raw):
+        names = _dict(genre).get("noms")
+        name, english = _pick(names, "langue", LANGUAGE_PREFERENCE), _english(names)
+        if name and english:
+            pairs.setdefault(name, english)
+    return tuple(pairs.items())
+
+
 def _genres(raw: Any) -> tuple[str, ...]:
     """Collect French (else English) genre names, deduplicated."""
     names: list[str] = []
@@ -316,6 +338,8 @@ def parse_game(payload: Any) -> GameInfo | None:
         rating=normalize_rating(jeu.get("note")),
         genres=_genres(jeu.get("genres")),
         medias=select_medias(jeu.get("medias")),
+        synopsis_en=_english(jeu.get("synopsis")),
+        genres_en=_genres_en(jeu.get("genres")),
     )
 
 

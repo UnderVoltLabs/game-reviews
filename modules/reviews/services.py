@@ -9,7 +9,10 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Avg, Count, QuerySet, Sum
+from django.utils.functional import Promise
+from django.utils.translation import gettext_lazy as _
 
+from config.i18n import fallback_lang, localized
 from modules.games import services as games_services
 from modules.games.services import GameDetail
 from modules.reviews.models import Criterion, CriterionScore, Review
@@ -105,7 +108,7 @@ def review_criteria(*, review_id: int) -> list[CriterionGauge]:
     )
     return [
         CriterionGauge(
-            name=criterion.name,
+            name=localized(criterion.name, criterion.name_en),
             slug=criterion.slug,
             score=scores.get(criterion.pk),
             weight=criterion.weight,
@@ -231,7 +234,7 @@ def top_criteria(*, review_id: int, limit: int = 3) -> list[CriterionGauge]:
     )
     return [
         CriterionGauge(
-            name=row.criterion.name,
+            name=localized(row.criterion.name, row.criterion.name_en),
             slug=row.criterion.slug,
             score=row.score,
             weight=row.criterion.weight,
@@ -273,7 +276,7 @@ def count_reviews() -> int:
 
 @dataclass(frozen=True, slots=True)
 class GalleryImage:
-    """One still of a game (screenshot, title screen, support) with its French alt text."""
+    """One still of a game (screenshot, title screen, support) with its alt text."""
 
     url: str
     alt: str
@@ -298,13 +301,15 @@ class GamePage:
     cover_url: str | None = None
     rows: list[ReviewRow] = field(default_factory=list)
     extra_images: list[GalleryImage] = field(default_factory=list)
+    synopsis: str = ""
+    synopsis_lang: str = ""
 
 
-# Stills woven into the review, in this order, with their alt text prefix.
-GALLERY_KINDS: tuple[tuple[str, str], ...] = (
-    ("screenshot", "Capture d'écran de"),
-    ("title_screen", "Écran titre de"),
-    ("support", "Support de"),
+# Stills woven into the review, in this order, with their alt text (translated at render).
+GALLERY_KINDS: tuple[tuple[str, str | Promise], ...] = (
+    ("screenshot", _("Capture d'écran de %(title)s")),
+    ("title_screen", _("Écran titre de %(title)s")),
+    ("support", _("Support de %(title)s")),
 )
 
 
@@ -317,8 +322,8 @@ def _cover_url(detail: GameDetail) -> str | None:
 def _gallery(detail: GameDetail) -> list[GalleryImage]:
     """Return the game's stills in display order, each with its alt text."""
     return [
-        GalleryImage(url=url, alt=f"{prefix} {detail.title}")
-        for kind, prefix in GALLERY_KINDS
+        GalleryImage(url=url, alt=str(alt) % {"title": detail.title})
+        for kind, alt in GALLERY_KINDS
         for url in detail.media.get(kind, [])
     ]
 
@@ -353,4 +358,6 @@ def game_page(*, game_id: int) -> GamePage:
         cover_url=_cover_url(detail),
         rows=rows,
         extra_images=extra_images,
+        synopsis=localized(detail.synopsis, detail.synopsis_en),
+        synopsis_lang=fallback_lang(detail.synopsis, detail.synopsis_en),
     )

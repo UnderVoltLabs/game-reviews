@@ -28,6 +28,9 @@ class Game(models.Model):
     developer = models.CharField("développeur", max_length=200, blank=True)
     players = models.CharField("joueurs", max_length=50, blank=True)
     synopsis = models.TextField("synopsis", blank=True)
+    synopsis_en = models.TextField(
+        "synopsis anglais", blank=True, help_text="Pour la version anglaise du site."
+    )
     community_rating = models.DecimalField(
         "note de la communauté",
         max_digits=3,

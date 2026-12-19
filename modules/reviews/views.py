@@ -40,5 +40,7 @@ def game(request: HttpRequest, game_id: int) -> HttpResponse:
             "extra_images": page.extra_images,
             "media": media,
             "cover_url": page.cover_url,
+            "synopsis": page.synopsis,
+            "synopsis_lang": page.synopsis_lang,
         },
     )

@@ -9,4 +9,6 @@ class TagAdmin(admin.ModelAdmin[Tag]):
 
     prepopulated_fields = {"slug": ("name",)}
     filter_horizontal = ("games",)
-    search_fields = ["name"]
+    list_display = ["name", "name_en", "slug"]
+    list_editable = ["name_en"]
+    search_fields = ["name", "name_en"]
