@@ -4149,3 +4149,92 @@ def test_cancelled_import_never_reaches_the_save_nor_the_genres(
         _import_sonic(api)
 
     _assert_nothing_imported(before)
+
+
+# fill_english_texts: English synopsis and genre names for games imported before the English mode
+
+
+def _import_french_only(api: FakeApi) -> int:
+    """Import the sample game with French texts only, then give the server its English texts."""
+    jeu = api.game["response"]["jeu"]
+    english_synopsis = copy.deepcopy(jeu["synopsis"])
+    english_genres = copy.deepcopy(jeu["genres"])
+    jeu["synopsis"] = [s for s in jeu["synopsis"] if s.get("langue") == "fr"]
+    jeu["genres"] = [
+        {**g, "noms": [n for n in g["noms"] if n.get("langue") == "fr"]} for g in jeu["genres"]
+    ]
+    game_id = _import_sonic(api)
+    jeu["synopsis"], jeu["genres"] = english_synopsis, english_genres
+    cache.clear()
+    return game_id
+
+
+@pytest.mark.django_db
+def test_fill_english_texts_fills_synopsis_and_genres_without_media(api: FakeApi) -> None:
+    """One API call, no media download: the English synopsis and genre names are stored."""
+    game_id = _import_french_only(api)
+    assert games_services.get_game_detail(game_id).synopsis_en == ""
+    media_before = api.count("mediaJeu.php")
+    infos_before = api.count("jeuInfos.php")
+
+    result = catalog_services.fill_english_texts(game_id=game_id, client=api.client())
+
+    assert result.synopsis_stored and result.has_english_synopsis
+    assert api.count("jeuInfos.php") == infos_before + 1
+    assert api.count("mediaJeu.php") == media_before
+    detail = games_services.get_game_detail(game_id)
+    assert detail.synopsis_en == "Dr. Robotnik has stolen the Chaos Emeralds."
+    assert detail.synopsis == "Le Dr Robotnik a volé les Émeraudes du Chaos."
+    with translation.override("en"):
+        names = [tag.name for tag in tags_services.tags_for_games([game_id])[game_id]]
+    assert names == ["Action", "Platform"]
+
+
+@pytest.mark.django_db
+def test_fill_english_texts_never_overwrites_an_english_synopsis(api: FakeApi) -> None:
+    """A game that already has an English synopsis keeps it."""
+    game_id = _import_sonic(api)
+    api.game["response"]["jeu"]["synopsis"] = [{"langue": "en", "text": "Another text."}]
+    cache.clear()
+
+    result = catalog_services.fill_english_texts(game_id=game_id, client=api.client())
+
+    assert not result.synopsis_stored and result.has_english_synopsis
+    expected = "Dr. Robotnik has stolen the Chaos Emeralds."
+    assert games_services.get_game_detail(game_id).synopsis_en == expected
+
+
+@pytest.mark.django_db
+def test_fill_english_texts_refuses_a_game_not_from_screenscraper(api: FakeApi) -> None:
+    """A game created by hand has nothing to fetch."""
+    game = games_services.create_game(title="Fait main", platform="PC")
+    with pytest.raises(ScreenScraperError):
+        catalog_services.fill_english_texts(game_id=game.pk, client=api.client())
+    assert api.count("jeuInfos.php") == 0
+
+
+@pytest.mark.django_db
+def test_fill_english_texts_command_reports_each_game(api: FakeApi) -> None:
+    """The command fills every imported game and reports one line per game."""
+    from django.core.management import call_command
+
+    game_id = _import_french_only(api)
+    games_services.create_game(title="Fait main", platform="PC")
+    out, err = io.StringIO(), io.StringIO()
+
+    call_command("fill_english_texts", stdout=out, stderr=err)
+
+    assert games_services.get_game_detail(game_id).synopsis_en != ""
+    assert "English synopsis stored" in out.getvalue()
+    assert "Done: 1 game(s), 0 failure(s)." in out.getvalue()
+    assert err.getvalue() == ""
+
+
+@pytest.mark.django_db
+def test_fill_english_texts_command_needs_screenscraper(settings: Settings) -> None:
+    """Without the ScreenScraper settings the command stops with a clear error."""
+    from django.core.management import CommandError, call_command
+
+    settings.SCREENSCRAPER_DEVID = ""
+    with pytest.raises(CommandError):
+        call_command("fill_english_texts")

@@ -292,6 +292,23 @@ def delete_stored_files(*, names: Iterable[str]) -> None:
     _delete_files([(default_storage, name) for name in names])
 
 
+def list_imported_game_ids() -> list[int]:
+    """Return the ids of the games imported from ScreenScraper, oldest first."""
+    return list(
+        Game.objects.filter(screenscraper_id__isnull=False)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+
+
+def set_english_synopsis(*, game_id: int, synopsis_en: str) -> bool:
+    """Store an English synopsis only where the game has none yet; return True if stored."""
+    text = synopsis_en.strip()
+    if not text:
+        return False
+    return bool(Game.objects.filter(pk=game_id, synopsis_en="").update(synopsis_en=text))
+
+
 def find_games_by_screenscraper_ids(*, screenscraper_ids: Iterable[int]) -> dict[int, int]:
     """Map each known ScreenScraper id to its local game id, in one query."""
     rows = Game.objects.filter(screenscraper_id__in=set(screenscraper_ids)).values_list(
