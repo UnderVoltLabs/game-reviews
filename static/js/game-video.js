@@ -7,6 +7,9 @@
   // Game trailers are mastered loud: the page plays them well below full volume, faded in.
   const VOLUME = 0.25;
   const FADE_MS = 1500;
+  // The fade starts from a quiet but real volume, never 0: Chrome treats volume 0 as muted, lets
+  // it autoplay, then pauses the video as soon as the volume rises without a user gesture.
+  const FADE_FROM = 0.02;
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   // Read the visitor's saved sound choice: "on", "off" or null.
@@ -45,21 +48,27 @@
     // The saved choice decides the sound until the visitor changes it; silence only if asked.
     video.muted = savedSound() === "off";
 
-    // Turn the sound on from silence up to VOLUME over FADE_MS, never with a blast.
+    // Raise an audible video from FADE_FROM up to VOLUME over FADE_MS, never with a blast.
     let fadeFrame = 0;
-    const unmuteGently = () => {
+    const fadeIn = () => {
       window.cancelAnimationFrame(fadeFrame);
-      video.volume = 0;
-      video.muted = false;
       const started = performance.now();
       const step = (now) => {
-        const progress = Math.min((now - started) / FADE_MS, 1);
-        video.volume = VOLUME * progress;
+        // rAF timestamps can sit slightly before `started`: clamp to [0, 1].
+        const progress = Math.max(0, Math.min((now - started) / FADE_MS, 1));
+        video.volume = FADE_FROM + (VOLUME - FADE_FROM) * progress;
         if (progress < 1) {
           fadeFrame = window.requestAnimationFrame(step);
         }
       };
       fadeFrame = window.requestAnimationFrame(step);
+    };
+
+    // Turn the sound on after a user gesture (a click or a key press), then fade it in.
+    const unmuteGently = () => {
+      video.volume = FADE_FROM;
+      video.muted = false;
+      fadeIn();
     };
 
     // Keep the button labels in step with the video state.
@@ -108,7 +117,8 @@
         }
         document.removeEventListener("click", unmute, true);
         document.removeEventListener("keydown", unmute, true);
-        if (controls.contains(event.target) || savedSound() === "off" || video.paused) {
+        const skip = controls.contains(event.target) || savedSound() === "off";
+        if (skip || video.paused || !video.muted) {
           return;
         }
         unmuteGently();
@@ -120,13 +130,15 @@
     // Start playback, with the sound when allowed; only an autoplay refusal falls back to muted.
     const start = async (withSound) => {
       pausedByVisitor = false;
-      // Start silent: the sound fades in once the browser accepted playback with sound.
-      video.volume = 0;
+      // Audible from the first sample (quietly), so the browser accepts or refuses the sound
+      // now, instead of pausing the video later when the fade raises the volume.
+      window.cancelAnimationFrame(fadeFrame);
+      video.volume = withSound ? FADE_FROM : VOLUME;
       video.muted = !withSound;
       try {
         await video.play();
         if (withSound) {
-          unmuteGently();
+          fadeIn();
         }
       } catch (error) {
         // No playable source (a source error may have fired before this script ran).
@@ -165,8 +177,8 @@
 
     toggleButton.addEventListener("click", async () => {
       if (video.paused) {
-        // A click is a user gesture: the browser allows the sound unless the visitor muted it.
-        await start(!video.muted);
+        // A click is a user gesture: sound on, unless the visitor chose silence.
+        await start(savedSound() !== "off");
       } else {
         pausedByVisitor = true;
         video.pause();
