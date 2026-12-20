@@ -14,6 +14,19 @@ os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", "postgres://undervolt:undervolt@localhost:5433/undervolt"
 )
 
+# Admin and HTTPS keys pinned to their defaults, so a shell that sourced .env cannot change them.
+os.environ.update(
+    {
+        "ADMIN_URL": "admin/",
+        "ADMIN_LOGIN_FAILURE_LIMIT": "5",
+        "ADMIN_LOCKOUT_MINUTES": "15",
+        "CLIENT_IP_HEADER": "",
+        "TRUSTED_PROXY_COUNT": "1",
+        "SECURE_SSL_REDIRECT": "0",
+        "SECURE_PROXY_SSL_HEADER": "",
+    }
+)
+
 _test_url = urlparse(os.environ["DATABASE_URL"])
 if _test_url.port in (None, 5432) or _test_url.username != "undervolt":
     raise ImproperlyConfigured(

@@ -51,6 +51,10 @@ def env_int(name: str, default: int, *, minimum: int = 0) -> int:
 
 
 ADMIN_URL_PATTERN = re.compile(r"(?:[A-Za-z0-9_-]+/)+")
+# First path segments of the public site (French routes, the /en/ prefix, static and media files):
+# the admin patterns come first, so an ADMIN_URL starting with one would hide public pages.
+# tests/test_admin_security.py walks i18n_patterns and fails when a new prefix is missing here.
+PUBLIC_URL_PREFIXES = frozenset({"en", "static", "media", "jeux", "stats", "filtres", "genres"})
 
 
 def admin_url(value: str) -> str:
@@ -60,6 +64,9 @@ def admin_url(value: str) -> str:
             "ADMIN_URL must look like 'admin/' or 'my-secret-door/': no leading slash, "
             "a trailing slash, only letters, digits, '-' and '_' (so no '..')."
         )
+    if value.split("/", 1)[0] in PUBLIC_URL_PREFIXES:
+        prefixes = ", ".join(sorted(PUBLIC_URL_PREFIXES))
+        raise ImproperlyConfigured(f"ADMIN_URL must not start with a public prefix ({prefixes}).")
     return value
 
 
@@ -206,7 +213,8 @@ TRUSTED_PROXY_COUNT = env_int("TRUSTED_PROXY_COUNT", 1, minimum=1)
 if not DEBUG:
     SESSION_COOKIE_SECURE = env_bool("SECURE_COOKIES", default=True)
     CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
-    SECURE_HSTS_SECONDS = env_int("SECURE_HSTS_SECONDS", 31536000)
+    # 0 (off) by default: ramp up (300, then 31536000) once HTTPS is confirmed to work.
+    SECURE_HSTS_SECONDS = env_int("SECURE_HSTS_SECONDS", 0)
     SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("SECURE_HSTS_INCLUDE_SUBDOMAINS")
     SECURE_HSTS_PRELOAD = env_bool("SECURE_HSTS_PRELOAD")
     SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT")

@@ -129,6 +129,12 @@ L'admin est protégée par trois verrous : un mot de passe **et** un code à 6 c
 - `DEBUG=0`, un vrai `SECRET_KEY`, et le site servi en HTTPS. Derrière un reverse proxy
   (nginx…) : `SECURE_PROXY_SSL_HEADER=X-Forwarded-Proto` et `CLIENT_IP_HEADER=X-Real-IP`
   (ou `X-Forwarded-For`), seulement si ce proxy est le vôtre et remplit ces en-têtes.
+  **Derrière un reverse proxy, `CLIENT_IP_HEADER` est obligatoire** : sans lui, tous les
+  visiteurs ont l'adresse IP du proxy, et n'importe qui peut bloquer l'admin en ratant
+  5 mots de passe sur votre identifiant. Sans proxy, laissez-le vide.
+- HSTS (forcer HTTPS dans les navigateurs) : laissez `SECURE_HSTS_SECONDS=0` jusqu'à ce que
+  HTTPS fonctionne, puis `300` (5 minutes) pour vérifier, puis `31536000` (un an) une fois
+  HTTPS confirmé. Une valeur haute ne se retire pas facilement : les navigateurs la gardent.
 
 **Enregistrer son téléphone** (une fois, après le déploiement) :
 1. Sur le serveur : `docker compose exec web python manage.py setup_admin_2fa <votre-identifiant>`
@@ -155,7 +161,7 @@ du code est aussi ralentie quelques secondes : attendez puis réessayez.
 ## Tests and quality
 
 ```bash
-docker compose up -d db       # tests run on PostgreSQL
+docker compose up -d db-test  # tests run on a separate, ephemeral PostgreSQL (port 5433)
 uv run pytest
 uv run ruff check . && uv run ruff format .
 uv run mypy .

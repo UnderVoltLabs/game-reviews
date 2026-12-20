@@ -19,7 +19,9 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.management import CommandError, call_command
 from django.http import HttpRequest
 from django.test import Client, RequestFactory
-from django.urls import clear_url_caches, reverse
+from django.urls import URLPattern, URLResolver, clear_url_caches, get_resolver, reverse
+from django.urls.resolvers import LocalePrefixPattern
+from django.utils import translation
 from django_otp.admin import OTPAdminSite
 from django_otp.oath import totp
 from django_otp.plugins.otp_static.models import StaticDevice, StaticToken
@@ -27,7 +29,7 @@ from django_otp.plugins.otp_totp.models import TOTPDevice
 from pytest_django import Settings
 
 import config.urls
-from config.settings import admin_url, meta_header
+from config.settings import PUBLIC_URL_PREFIXES, admin_url, meta_header
 from modules.accounts import services
 from modules.accounts.client_ip import client_ip
 from tests.admin_login import login_verified
@@ -114,31 +116,75 @@ def test_correct_totp_code_logs_in(client: Client) -> None:
     assert _is_admin(client)
 
 
+LOGIN_ERROR = "Identifiant, mot de passe ou code incorrect."
+SECRET_PASSWORD = "Mot-de-passe-tres-secret-42"
+
+
+def _wrong_code(device: TOTPDevice) -> str:
+    """Return a 6-digit code that is not the device's current one."""
+    return str((int(_code(device)) + 1) % 1_000_000).zfill(6)
+
+
 @pytest.mark.django_db
-def test_wrong_totp_code_does_not_log_in(client: Client) -> None:
-    """A wrong code, with the right password, is refused."""
+@pytest.mark.parametrize("case", ["wrong code", "missing code", "blank code", "backup typo"])
+def test_right_password_with_a_bad_code_shows_the_generic_error(client: Client, case: str) -> None:
+    """A right password with a bad or missing code is refused with the generic error only."""
     services.enrol_admin(username=_owner().username)
     device = TOTPDevice.objects.get(user__username="owner")
-    wrong = str((int(_code(device)) + 1) % 1_000_000).zfill(6)
-
-    response = _login(client, wrong)
-
-    assert response.status_code == 200
-    assert "Code de vérification incorrect." in response.content.decode()
-    assert not _is_admin(client)
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("token", ["", "   "])
-def test_missing_code_does_not_log_in(client: Client, token: str) -> None:
-    """The right password alone is not enough."""
-    services.enrol_admin(username=_owner().username)
+    token = {"wrong code": _wrong_code(device), "missing code": "", "blank code": "   "}.get(
+        case, "zzzzzzzz"
+    )
 
     response = _login(client, token)
 
+    html = response.content.decode()
     assert response.status_code == 200
-    assert "code à 6 chiffres" in response.content.decode()
+    assert LOGIN_ERROR in html
+    assert "jeton" not in html.lower()
+    assert "Code de vérification incorrect" not in html
     assert not _is_admin(client)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("case", ["wrong password", "unknown user", "throttled code", "no device"])
+def test_every_login_failure_shows_the_same_error(client: Client, case: str) -> None:
+    """Bad password, unknown user, throttled code or no device: one message, never a hint."""
+    user = _owner()
+    if case != "no device":
+        services.enrol_admin(username=user.username)
+    device = TOTPDevice.objects.filter(user=user).first()
+    code = _code(device) if device else "123456"
+    if case == "throttled code":
+        assert device is not None
+        _login(Client(), _wrong_code(device))
+    username = "ghost" if case == "unknown user" else "owner"
+    password = "wrong" if case == "wrong password" else "pw"
+
+    response = _login(client, code, username=username, password=password)
+
+    html = response.content.decode()
+    assert response.status_code == 200
+    assert html.count(LOGIN_ERROR) == 1
+    assert "temporairement" not in html
+    assert not _is_admin(client)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("token", ["000000", "", "zzzzzzzz"])
+def test_password_is_never_rendered_back(client: Client, token: str) -> None:
+    """After a refused code, the page does not send the typed password back."""
+    user = _owner()
+    user.set_password(SECRET_PASSWORD)
+    user.save()
+    services.enrol_admin(username="owner")
+
+    response = _login(client, token, password=SECRET_PASSWORD)
+
+    html = response.content.decode()
+    assert response.status_code == 200
+    assert LOGIN_ERROR in html
+    assert SECRET_PASSWORD not in html
+    assert re.search(r'<input[^>]*name="password"[^>]*value=', html) is None
 
 
 @pytest.mark.django_db
@@ -301,6 +347,44 @@ def test_admin_url_rejects_unsafe_paths(value: str) -> None:
     """A leading slash, a missing trailing slash, dots or odd characters are refused."""
     with pytest.raises(ImproperlyConfigured):
         admin_url(value)
+
+
+@pytest.mark.parametrize(
+    "value", ["en/", "en/admin/", "static/", "media/x/", "jeux/", "stats/", "filtres/", "genres/"]
+)
+def test_admin_url_rejects_public_prefixes(value: str) -> None:
+    """An admin path starting like a public route would hide it, so it is refused."""
+    with pytest.raises(ImproperlyConfigured, match="public prefix"):
+        admin_url(value)
+
+
+def _first_segments(patterns: list[URLPattern | URLResolver]) -> set[str]:
+    """Return the first path segment of every route, looking through empty-prefix includes."""
+    segments: set[str] = set()
+    for pattern in patterns:
+        route = str(pattern.pattern)
+        first = route.lstrip("^").split("/", 1)[0]
+        if first:
+            segments.add(first)
+        elif isinstance(pattern, URLResolver):
+            segments |= _first_segments(pattern.url_patterns)
+    return segments
+
+
+def test_public_url_prefixes_cover_every_public_route() -> None:
+    """PUBLIC_URL_PREFIXES lists every first segment of i18n_patterns, /en/, static and media."""
+    public: set[str] = {code for code, _name in django_settings.LANGUAGES}
+    public |= {django_settings.STATIC_URL.strip("/"), django_settings.MEDIA_URL.strip("/")}
+    with translation.override(django_settings.LANGUAGE_CODE):
+        for pattern in get_resolver().url_patterns:
+            if isinstance(pattern, URLResolver) and isinstance(
+                pattern.pattern, LocalePrefixPattern
+            ):
+                public |= _first_segments(pattern.url_patterns)
+    public.discard(django_settings.LANGUAGE_CODE)
+
+    assert {"jeux", "stats", "filtres", "genres", "en", "static", "media"} <= public
+    assert public <= PUBLIC_URL_PREFIXES, sorted(public - PUBLIC_URL_PREFIXES)
 
 
 # lockout
@@ -490,6 +574,20 @@ def test_setup_command_prints_the_secret_in_groups_of_four() -> None:
 
 
 @pytest.mark.django_db
+def test_enrolment_repr_hides_the_secrets() -> None:
+    """repr() of an enrolment never shows the key, the URI or the backup codes."""
+    _owner()
+
+    enrolment = services.enrol_admin(username="owner")
+
+    text = repr(enrolment)
+    assert "owner" in text
+    assert enrolment.secret not in text
+    assert "otpauth" not in text
+    assert not any(code in text for code in enrolment.backup_codes)
+
+
+@pytest.mark.django_db
 def test_setup_command_refuses_to_replace_without_reset() -> None:
     """A second run fails and keeps the enrolled device and codes."""
     user = _owner()
@@ -550,10 +648,14 @@ def test_https_hardening_outside_debug(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert values["SESSION_COOKIE_SECURE"] is True
     assert values["CSRF_COOKIE_SECURE"] is True
-    assert values["SECURE_HSTS_SECONDS"] == 31536000
+    assert values["SECURE_HSTS_SECONDS"] == 0
     assert values["SECURE_HSTS_INCLUDE_SUBDOMAINS"] is False
     assert values["SECURE_PROXY_SSL_HEADER"] == ("HTTP_X_FORWARDED_PROTO", "https")
     assert values["ADMIN_URL"] == "admin/"
+    assert (
+        _settings_with(monkeypatch, DEBUG="0", SECURE_HSTS_SECONDS="300")["SECURE_HSTS_SECONDS"]
+        == 300
+    )
 
 
 def test_debug_over_plain_http_is_untouched(monkeypatch: pytest.MonkeyPatch) -> None:

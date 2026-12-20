@@ -2,7 +2,7 @@
 
 import re
 from base64 import b32encode
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AbstractBaseUser
@@ -31,15 +31,15 @@ class AdminEnrolment:
     """A fresh two-factor enrolment, shown once to the owner."""
 
     username: str
-    config_url: str
-    secret: str
+    # Secrets stay out of repr(), so a log or traceback never shows them.
+    config_url: str = field(repr=False)
+    secret: str = field(repr=False)
+    backup_codes: tuple[str, ...] = field(repr=False)
 
     @property
     def grouped_secret(self) -> str:
         """Return the base32 secret in groups of 4 characters, for manual entry."""
         return " ".join(self.secret[i : i + 4] for i in range(0, len(self.secret), 4))
-
-    backup_codes: tuple[str, ...]
 
 
 def _backup_codes() -> tuple[str, ...]:
