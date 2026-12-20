@@ -1,0 +1,88 @@
+# Production stack for a Docker host on the home network (e.g. a Proxmox LXC), reached through
+# Tailscale. Guide: deploy/README.md. Start: docker compose -f compose.prod.yaml up -d --build
+#
+#   tailnet ──HTTPS──> tailscale (serve, :443) ──> caddy :8080 ──> web (gunicorn) ──> db
+#   LAN     ──HTTP───> <lxc-ip>:80 ─────────────> caddy :80   ──┘
+#
+# Nothing is reachable from the internet: no port to open on the router, Funnel stays off.
+# Only port 80 is published on the host; the database and gunicorn stay on the internal network.
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-undervolt}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-undervolt}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-undervolt}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-undervolt}
+      # Caddy is the only client of gunicorn and overwrites these two headers on every request.
+      SECURE_PROXY_SSL_HEADER: X-Forwarded-Proto
+      CLIENT_IP_HEADER: X-Real-IP
+      TRUSTED_PROXY_COUNT: "1"
+      SECURE_SSL_REDIRECT: "0"
+    command: >-
+      sh -c "python manage.py migrate --noinput &&
+      exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 180 --access-logfile -"
+    volumes:
+      - media:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Joins the tailnet as TS_HOSTNAME and serves https://<TS_HOSTNAME>.<tailnet>.ts.net with a real
+  # certificate. Userspace networking: no /dev/net/tun, so it runs in an unprivileged LXC as is.
+  tailscale:
+    image: tailscale/tailscale:stable
+    restart: unless-stopped
+    hostname: ${TS_HOSTNAME:-undervolt}
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      # Log in with the key only when the state volume has no identity yet.
+      TS_AUTH_ONCE: "true"
+      TS_HOSTNAME: ${TS_HOSTNAME:-undervolt}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+      - ./deploy/tailscale-serve.json:/config/serve.json:ro
+    # The LAN entrance. Caddy listens inside this container's network namespace.
+    ports:
+      - "80:80"
+
+  # Shares the tailscale container's network namespace: after recreating tailscale, recreate
+  # caddy too (docker compose -f compose.prod.yaml up -d --force-recreate tailscale caddy).
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    network_mode: service:tailscale
+    environment:
+      # The LAN entrance answers 404 on the admin path (it needs HTTPS cookies anyway).
+      ADMIN_URL: ${ADMIN_URL:-admin/}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - media:/srv/media:ro
+      - caddy-data:/data
+    depends_on:
+      - tailscale
+      - web
+
+volumes:
+  pgdata:
+  media:
+  tailscale-state:
+  caddy-data:

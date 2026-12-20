@@ -1,0 +1,55 @@
+# Production proxy in front of gunicorn. Plain HTTP only: TLS is done by Tailscale.
+#   :8080  the tailnet entrance: `tailscale serve` terminates HTTPS and forwards here
+#   :80    the LAN entrance (http://<lxc-ip>/): public pages only, the admin path answers 404
+# Caddy shares the tailscale container's network namespace (network_mode in compose.prod.yaml).
+#
+# Userspace Tailscale forwards any inbound tailnet TCP port to 127.0.0.1 in this namespace, so a
+# tailnet peer can also open :8080 or :80 directly. That traffic still travels inside WireGuard
+# (encrypted), and those peers are your own devices. Hence:
+#   - no trusted proxy: client-sent X-Forwarded-* headers are never believed, and every tailnet
+#     visitor shows as 127.0.0.1 (the admin lockout then counts per username on the tailnet);
+#   - the admin API is off (it would listen on localhost:2019).
+# To restrict the tailnet to port 443 only, add a grant in the Tailscale ACL (deploy/README.md).
+{
+	admin off
+	auto_https off
+}
+
+(site) {
+	encode zstd gzip
+
+	# Uploaded media, straight from the volume (read-only). file_server answers Range requests,
+	# which videos need to load, seek and loop.
+	handle /media/* {
+		root * /srv
+		file_server
+		header {
+			X-Content-Type-Options nosniff
+			Content-Security-Policy "sandbox"
+			-Server
+		}
+		@pdf path *.pdf *.PDF
+		header @pdf Content-Disposition attachment
+	}
+
+	handle {
+		reverse_proxy web:8000 {
+			# Overwrite whatever the client sent: Django trusts these two headers.
+			header_up X-Forwarded-Proto {args[0]}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+}
+
+http://:8080 {
+	import site https
+}
+
+http://:80 {
+	# The admin needs HTTPS cookies: keep it off the plain-HTTP LAN entrance entirely.
+	@admin path /{$ADMIN_URL:admin/}*
+	handle @admin {
+		respond 404
+	}
+	import site http
+}
