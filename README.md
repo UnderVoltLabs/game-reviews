@@ -116,47 +116,55 @@ uv run manage.py tailwind runserver   # runserver + live Tailwind rebuild
 
 On first run, django-tailwind-cli downloads the Tailwind binary into `.django_tailwind_cli/`.
 
-## Admin security (en français, pour le propriétaire)
+## Admin security
 
-L'admin est protégée par trois verrous : un mot de passe **et** un code à 6 chiffres
-(double authentification), une adresse secrète (`ADMIN_URL`), et un blocage après
-5 mots de passe faux en 15 minutes (par nom d'utilisateur et adresse IP).
+The admin has three locks:
+- a password **and** a 6-digit code (two-factor authentication, TOTP);
+- a secret address (`ADMIN_URL`);
+- a lockout: 5 wrong passwords lock that username + IP address for 15 minutes.
 
-**Avant le déploiement**, dans `.env` sur le serveur :
-- `ADMIN_URL` : une adresse secrète au hasard, par exemple `k3x9-gestion-7f2q/`
-  (sans `/` au début, avec un `/` à la fin). L'admin sera sur `https://votre-site/k3x9-gestion-7f2q/`
-  et `/admin/` répondra « page introuvable ».
-- `DEBUG=0`, un vrai `SECRET_KEY`, et le site servi en HTTPS. Derrière un reverse proxy
-  (nginx…) : `SECURE_PROXY_SSL_HEADER=X-Forwarded-Proto` et `CLIENT_IP_HEADER=X-Real-IP`
-  (ou `X-Forwarded-For`), seulement si ce proxy est le vôtre et remplit ces en-têtes.
-  **Derrière un reverse proxy, `CLIENT_IP_HEADER` est obligatoire** : sans lui, tous les
-  visiteurs ont l'adresse IP du proxy, et n'importe qui peut bloquer l'admin en ratant
-  5 mots de passe sur votre identifiant. Sans proxy, laissez-le vide.
-- HSTS (forcer HTTPS dans les navigateurs) : laissez `SECURE_HSTS_SECONDS=0` jusqu'à ce que
-  HTTPS fonctionne, puis `300` (5 minutes) pour vérifier, puis `31536000` (un an) une fois
-  HTTPS confirmé. Une valeur haute ne se retire pas facilement : les navigateurs la gardent.
+### Before deploying
 
-**Enregistrer son téléphone** (une fois, après le déploiement) :
-1. Sur le serveur : `docker compose exec web python manage.py setup_admin_2fa <votre-identifiant>`
-   (créez d'abord le compte avec `createsuperuser` si besoin).
-2. Dans Microsoft Authenticator : **+** → « Autre compte (Google, Facebook, etc.) » →
-   scannez le QR code affiché dans le terminal. S'il ne se lit pas, choisissez
-   « Ou entrez le code manuellement » et tapez la clé affichée en groupes de 4 caractères
-   (nom du compte : Undervolt Review). Si le QR code s'affiche mal sur un terminal à fond clair,
-   relancez avec `--reset --light-terminal`.
-3. L'entrée « Undervolt Review » apparaît et affiche un code à 6 chiffres qui change toutes
-   les 30 secondes. Connectez-vous à l'admin avec identifiant, mot de passe et ce code.
+In `.env` on the server:
+- **`ADMIN_URL`:** a random secret path, for example `k3x9-console-7f2q/`, with no leading `/` and a trailing `/`.
+  - The admin then lives at `https://your-site/k3x9-console-7f2q/`, and `/admin/` returns 404.
+  - Public prefixes (`en/`, `jeux/`, `stats/`, `static/`…) are refused.
+- **`DEBUG=0`**, a real `SECRET_KEY`, and the site served over HTTPS.
+- **Behind a reverse proxy** (nginx, Caddy…) that you control and that fills these headers: `SECURE_PROXY_SSL_HEADER=X-Forwarded-Proto` and `CLIENT_IP_HEADER=X-Real-IP` (or `X-Forwarded-For`).
+  - **`CLIENT_IP_HEADER` is required behind a proxy.** Without it every visitor has the proxy's IP, so anyone can lock you out by failing 5 passwords on your username.
+  - Without a proxy, leave it empty, or clients could forge their address.
+- **HSTS (force HTTPS in browsers):** keep `SECURE_HSTS_SECONDS=0` until HTTPS works. Then set `300` (5 minutes) to check, then `31536000` (one year) once HTTPS is confirmed. Browsers remember a high value, so it is hard to take back.
 
-**Codes de secours** : la commande affiche aussi 10 codes de secours, **une seule fois**.
-Chacun ne sert qu'une fois, à taper à la place du code à 6 chiffres si le téléphone est perdu.
-Notez-les sur papier ou dans un gestionnaire de mots de passe, jamais sur le serveur ni dans
-le dépôt. Plus de codes, ou téléphone changé : relancez la commande avec `--reset`
-(l'ancien téléphone et les anciens codes cessent de fonctionner).
+### Enrol your phone
 
-**Débloquer après trop d'essais** : attendre 15 minutes, ou sur le serveur
-`docker compose exec web python manage.py axes_reset` (tout débloquer) ou
-`axes_reset_username <votre-identifiant>`. Après plusieurs codes faux d'affilée, la saisie
-du code est aussi ralentie quelques secondes : attendez puis réessayez.
+Do this once per database: locally to test, then again on the server.
+
+1. **Create the key.** In a terminal, in the project folder:
+   ```bash
+   docker compose exec web python manage.py setup_admin_2fa <your-username>
+   ```
+   - Create the account first with `createsuperuser` if needed.
+   - Run it in your own terminal, not through a tool that logs its output: it prints the secret.
+   - The command prints a **QR code**, the **key** in groups of 4 characters, and **10 backup codes**.
+2. **In Microsoft Authenticator** (Google Authenticator and Aegis work the same way): tap **+** → **Other account (Google, Facebook, etc.)** → scan the QR code.
+   - If the scan fails, choose **Or enter code manually**: account name *Undervolt Review*, then the key (spaces don't matter).
+   - On a light terminal background, the QR code may not scan: rerun the command with `--reset --light-terminal`.
+3. **Check the entry.** An **Undervolt Review** entry appears, showing a 6-digit code that changes every 30 seconds.
+4. **Sign in** at `/admin/` (or your `ADMIN_URL`) with your username, your password and the current code.
+
+### Backup codes
+
+- The 10 backup codes are shown **once**. Each works once, typed instead of the 6-digit code if your phone is lost.
+- Keep them on paper or in a password manager, never on the server or in the repository.
+- Out of codes, or a new phone: rerun the command with `--reset`. The old phone and the old codes stop working, so delete the old entry in the app.
+
+### Troubleshooting
+
+- **"A device already exists":** add `--reset`.
+- **A correct-looking code is refused:** set the phone's clock to automatic, since the code depends on the time.
+- **Locked out after too many attempts:** wait 15 minutes, or on the server run `docker compose exec web python manage.py axes_reset` (unlock everyone) or `axes_reset_username <your-username>`.
+- **Code entry slowed down:** after several wrong codes in a row, code entry is also slowed down for a few seconds; wait, then retry.
+- **One error message for every failure:** the login page always says « Identifiant, mot de passe ou code incorrect. », whichever of the three was wrong. That is on purpose: it never reveals that the password was right.
 
 ## Tests and quality
 
