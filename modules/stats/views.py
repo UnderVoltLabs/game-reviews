@@ -1,5 +1,5 @@
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 
 from modules.stats import services
 
@@ -9,11 +9,11 @@ def summary(request: HttpRequest) -> HttpResponse:
     return render(request, "stats/_summary.html", {"stats": services.summary()})
 
 
+def index(request: HttpRequest) -> HttpResponse:
+    """Render the stats page: key figures, criteria, score distribution and platforms."""
+    return render(request, "stats/index.html", {"stats": services.overview()})
+
+
 def platforms(request: HttpRequest) -> HttpResponse:
-    """Render the page charting the average score per platform."""
-    averages = services.platform_averages()
-    data = [
-        {"platform": a.platform, "average": a.average_score, "count": a.review_count}
-        for a in averages
-    ]
-    return render(request, "stats/platforms.html", {"averages": averages, "data": data})
+    """Send the old platforms page to the stats page, which now holds the platforms."""
+    return redirect("stats:index", permanent=True)
