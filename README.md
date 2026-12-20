@@ -49,6 +49,7 @@ Business code lives in `modules/`. Each module exposes its public API in
 | `reviews` | Reviews (game, score out of 10, text, date) and the home page |
 | `stats` | Statistics (review count, average score), loaded by HTMX |
 | `catalog` | ScreenScraper client to fetch cover art (empty for now) |
+| `accounts` | Admin lock-down: two-factor login, `setup_admin_2fa` command |
 
 Rules:
 - Logic goes in `services.py`. Views stay thin: call a service, then render.
@@ -88,10 +89,13 @@ The project is built with Claude Code; the rules it follows are in [CLAUDE.md](C
 cp .env.example .env          # then change SECRET_KEY
 docker compose up --build
 docker compose exec web python manage.py createsuperuser
+docker compose exec web python manage.py setup_admin_2fa <username>   # two-factor login
 ```
 
 - Site: http://localhost:8000
-- Admin (games and reviews): http://localhost:8000/admin/
+- Admin (games and reviews): http://localhost:8000/admin/ (or the `ADMIN_URL` you set)
+
+The admin needs a password **and** a code from an authenticator app (see below).
 
 The `web` container applies migrations on startup, then runs gunicorn.
 
@@ -106,15 +110,66 @@ uv sync
 set -a && source .env && set +a
 uv run manage.py migrate
 uv run manage.py createsuperuser
+uv run manage.py setup_admin_2fa <username>
 uv run manage.py tailwind runserver   # runserver + live Tailwind rebuild
 ```
 
 On first run, django-tailwind-cli downloads the Tailwind binary into `.django_tailwind_cli/`.
 
+## Admin security
+
+The admin has three locks:
+- a password **and** a 6-digit code (two-factor authentication, TOTP);
+- a secret address (`ADMIN_URL`);
+- a lockout: 5 wrong passwords lock that username + IP address for 15 minutes.
+
+### Before deploying
+
+In `.env` on the server:
+- **`ADMIN_URL`:** a random secret path, for example `k3x9-console-7f2q/`, with no leading `/` and a trailing `/`.
+  - The admin then lives at `https://your-site/k3x9-console-7f2q/`, and `/admin/` returns 404.
+  - Public prefixes (`en/`, `jeux/`, `stats/`, `static/`…) are refused.
+- **`DEBUG=0`**, a real `SECRET_KEY`, and the site served over HTTPS.
+- **Behind a reverse proxy** (nginx, Caddy…) that you control and that fills these headers: `SECURE_PROXY_SSL_HEADER=X-Forwarded-Proto` and `CLIENT_IP_HEADER=X-Real-IP` (or `X-Forwarded-For`).
+  - **`CLIENT_IP_HEADER` is required behind a proxy.** Without it every visitor has the proxy's IP, so anyone can lock you out by failing 5 passwords on your username.
+  - Without a proxy, leave it empty, or clients could forge their address.
+- **HSTS (force HTTPS in browsers):** keep `SECURE_HSTS_SECONDS=0` until HTTPS works. Then set `300` (5 minutes) to check, then `31536000` (one year) once HTTPS is confirmed. Browsers remember a high value, so it is hard to take back.
+
+### Enrol your phone
+
+Do this once per database: locally to test, then again on the server.
+
+1. **Create the key.** In a terminal, in the project folder:
+   ```bash
+   docker compose exec web python manage.py setup_admin_2fa <your-username>
+   ```
+   - Create the account first with `createsuperuser` if needed.
+   - Run it in your own terminal, not through a tool that logs its output: it prints the secret.
+   - The command prints a **QR code**, the **key** in groups of 4 characters, and **10 backup codes**.
+2. **In Microsoft Authenticator** (Google Authenticator and Aegis work the same way): tap **+** → **Other account (Google, Facebook, etc.)** → scan the QR code.
+   - If the scan fails, choose **Or enter code manually**: account name *Undervolt Review*, then the key (spaces don't matter).
+   - On a light terminal background, the QR code may not scan: rerun the command with `--reset --light-terminal`.
+3. **Check the entry.** An **Undervolt Review** entry appears, showing a 6-digit code that changes every 30 seconds.
+4. **Sign in** at `/admin/` (or your `ADMIN_URL`) with your username, your password and the current code.
+
+### Backup codes
+
+- The 10 backup codes are shown **once**. Each works once, typed instead of the 6-digit code if your phone is lost.
+- Keep them on paper or in a password manager, never on the server or in the repository.
+- Out of codes, or a new phone: rerun the command with `--reset`. The old phone and the old codes stop working, so delete the old entry in the app.
+
+### Troubleshooting
+
+- **"A device already exists":** add `--reset`.
+- **A correct-looking code is refused:** set the phone's clock to automatic, since the code depends on the time.
+- **Locked out after too many attempts:** wait 15 minutes, or on the server run `docker compose exec web python manage.py axes_reset` (unlock everyone) or `axes_reset_username <your-username>`.
+- **Code entry slowed down:** after several wrong codes in a row, code entry is also slowed down for a few seconds; wait, then retry.
+- **One error message for every failure:** the login page always says « Identifiant, mot de passe ou code incorrect. », whichever of the three was wrong. That is on purpose: it never reveals that the password was right.
+
 ## Tests and quality
 
 ```bash
-docker compose up -d db       # tests run on PostgreSQL
+docker compose up -d db-test  # tests run on a separate, ephemeral PostgreSQL (port 5433)
 uv run pytest
 uv run ruff check . && uv run ruff format .
 uv run mypy .

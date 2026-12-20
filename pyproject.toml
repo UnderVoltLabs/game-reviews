@@ -15,6 +15,9 @@ dependencies = [
     "whitenoise>=6.8",
     "django-stubs-ext>=6.1",
     "httpx>=0.29.0",
+    "django-otp>=1.8.1",
+    "qrcode>=8.3.1",
+    "django-axes>=9.1.0",
 ]
 
 [dependency-groups]
@@ -55,7 +58,7 @@ warn_unused_ignores = true
 exclude = ["/migrations/", "^\\.venv/"]
 
 [[tool.mypy.overrides]]
-module = ["dj_database_url.*", "django_tailwind_cli.*"]
+module = ["dj_database_url.*", "django_tailwind_cli.*", "django_otp.*", "qrcode.*"]
 ignore_missing_imports = true
 
 [tool.django-stubs]

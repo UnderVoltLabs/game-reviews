@@ -16,6 +16,7 @@ from modules.games.services import GameMetadata, MediaFile
 from modules.reviews import services as reviews_services
 from modules.tags import services as tags_services
 from modules.tags.models import Tag
+from tests.admin_login import login_verified
 
 XSS = "<script>alert(1)</script>"
 ESCAPED_XSS = "&lt;script&gt;alert(1)&lt;/script&gt;"
@@ -391,7 +392,7 @@ def test_set_game_genres_never_overwrites_an_admin_typed_english_name(client: Cl
     tag = tags_services.create_tag(name="Plateforme", slug="plateforme")
     game = games_services.create_game(title="A", platform="PC")
     admin = get_user_model().objects.create_superuser("admin", "admin@example.com", "pw")
-    client.force_login(admin)
+    login_verified(client, admin)
     response = client.post(
         reverse("admin:tags_tag_change", args=[tag.pk]),
         {"name": "Plateforme", "name_en": "Platformer", "slug": "plateforme", "games": []},
@@ -923,7 +924,7 @@ def test_detail_view_query_count_stays_flat(
 def test_admin_superuser_opens_tag_pages(client: Client) -> None:
     """A superuser opens the tag changelist and the add page."""
     admin = get_user_model().objects.create_superuser("admin", "admin@example.com", "pw")
-    client.force_login(admin)
+    login_verified(client, admin)
 
     assert client.get(reverse("admin:tags_tag_changelist")).status_code == 200
     assert client.get(reverse("admin:tags_tag_add")).status_code == 200

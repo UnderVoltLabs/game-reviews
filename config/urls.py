@@ -9,9 +9,10 @@ from django.utils.translation import gettext_lazy as _
 
 from config.media import serve_media
 
+# The admin (two-factor, see modules.accounts) lives at ADMIN_URL, outside i18n_patterns.
 urlpatterns: list[URLPattern | URLResolver] = [
-    path("admin/screenscraper/", include("modules.catalog.urls")),
-    path("admin/", admin.site.urls),
+    path(f"{settings.ADMIN_URL}screenscraper/", include("modules.catalog.urls")),
+    path(settings.ADMIN_URL, admin.site.urls),
 ]
 
 # The public site, in French without a prefix and in English under /en/ (translated paths).

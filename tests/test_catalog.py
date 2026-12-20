@@ -55,6 +55,7 @@ from modules.catalog.client import (
 from modules.games import services as games_services
 from modules.games.services import MediaFile
 from modules.tags import services as tags_services
+from tests.admin_login import login_verified
 
 ROOT = Path(__file__).resolve().parent.parent
 SAMPLE: dict[str, Any] = json.loads(
@@ -241,14 +242,14 @@ def api(monkeypatch: pytest.MonkeyPatch) -> FakeApi:
 def _superuser(client: Client) -> User:
     """Log a superuser in."""
     user = User.objects.create_superuser("admin", "admin@example.com", "pw")
-    client.force_login(user)
+    login_verified(client, user)
     return user
 
 
 def _staff_without_perms(client: Client) -> User:
     """Log in a staff user who holds no model permission."""
     user = User.objects.create_user("staff", password="pw", is_staff=True)
-    client.force_login(user)
+    login_verified(client, user)
     return user
 
 
@@ -2393,7 +2394,7 @@ def _staff_with(client: Client, *codenames: str) -> User:
     """Log in a staff user holding only the given game permissions."""
     user = User.objects.create_user("limited", password="pw", is_staff=True)
     user.user_permissions.set(Permission.objects.filter(codename__in=codenames))
-    client.force_login(user)
+    login_verified(client, user)
     return user
 
 

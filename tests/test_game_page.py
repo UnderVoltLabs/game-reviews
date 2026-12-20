@@ -19,6 +19,7 @@ from modules.games.services import GameMetadata, MediaFile
 from modules.reviews import services as reviews_services
 from modules.reviews.services import GalleryImage
 from modules.tags import services as tags_services
+from tests.admin_login import login_verified
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
 MP4 = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 32
@@ -817,7 +818,7 @@ def test_game_video_script_targets_the_template_hooks() -> None:
 def _superuser(client: Client) -> User:
     """Log a superuser in."""
     user = User.objects.create_superuser("admin", "admin@example.com", "pw")
-    client.force_login(user)
+    login_verified(client, user)
     return user
 
 

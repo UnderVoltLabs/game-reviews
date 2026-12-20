@@ -24,6 +24,7 @@ from modules.games.services import GameMetadata, MediaFile
 from modules.reviews import services as reviews_services
 from modules.reviews.models import Criterion
 from modules.tags import services as tags_services
+from tests.admin_login import login_verified
 
 ROOT = Path(__file__).resolve().parent.parent
 PO_PATH = ROOT / "locale" / "en" / "LC_MESSAGES" / "django.po"
@@ -1237,7 +1238,7 @@ def _refresh(*, synopsis: str = SYNOPSIS_FR, synopsis_en: str) -> int:
 def _type_english_synopsis_in_admin(client: Client, game_id: int, synopsis_en: str) -> None:
     """Log a superuser in and save the game's change form with a new English synopsis."""
     admin = User.objects.create_superuser("admin", "admin@example.com", "pw")
-    client.force_login(admin)
+    login_verified(client, admin)
     response = client.post(
         reverse("admin:games_game_change", args=[game_id]),
         {
