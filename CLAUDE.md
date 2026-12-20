@@ -33,7 +33,7 @@ The guard hooks recognize an agent through `.claude/hooks/agent_identity.py`. A 
 ```bash
 uv sync                                         # dependencies (dev included)
 uv run pytest                                   # all tests
-uv run pytest tests/test_reviews.py::test_create_review   # a single test
+uv run pytest tests/test_reviews.py::test_create_review_stores_the_weighted_score_and_each_criterion   # a single test
 uv run ruff check . && uv run ruff format .     # lint + format
 uv run mypy .                                   # type checking (strict on defs)
 ```
