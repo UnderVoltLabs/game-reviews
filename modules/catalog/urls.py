@@ -1,4 +1,4 @@
-"""URL routes of the catalog module (admin-only, mounted under admin/screenscraper/)."""
+"""URL routes of the catalog module (admin-only, mounted under <ADMIN_URL>screenscraper/)."""
 
 from django.contrib import admin
 from django.urls import URLPattern, path

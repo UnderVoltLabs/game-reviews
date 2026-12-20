@@ -15,6 +15,7 @@ from modules.filters import services as filters_services
 from modules.games import services as games_services
 from modules.reviews import services as reviews_services
 from modules.reviews.models import Criterion, CriterionScore, Review
+from tests.admin_login import login_verified
 
 SLUGS = [
     "graphismes",
@@ -486,7 +487,7 @@ def test_filters_sort_decimal_scores() -> None:
 def _superuser(client: Client) -> None:
     """Log a superuser in."""
     user = User.objects.create_superuser("admin", "admin@example.com", "pw")
-    client.force_login(user)
+    login_verified(client, user)
 
 
 def _add_data(game_id: int, scores: list[str]) -> dict[str, Any]:

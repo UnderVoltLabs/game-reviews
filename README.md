@@ -49,6 +49,7 @@ Business code lives in `modules/`. Each module exposes its public API in
 | `reviews` | Reviews (game, score out of 10, text, date) and the home page |
 | `stats` | Statistics (review count, average score), loaded by HTMX |
 | `catalog` | ScreenScraper client to fetch cover art (empty for now) |
+| `accounts` | Admin lock-down: two-factor login, `setup_admin_2fa` command |
 
 Rules:
 - Logic goes in `services.py`. Views stay thin: call a service, then render.
@@ -88,10 +89,13 @@ The project is built with Claude Code; the rules it follows are in [CLAUDE.md](C
 cp .env.example .env          # then change SECRET_KEY
 docker compose up --build
 docker compose exec web python manage.py createsuperuser
+docker compose exec web python manage.py setup_admin_2fa <username>   # two-factor login
 ```
 
 - Site: http://localhost:8000
-- Admin (games and reviews): http://localhost:8000/admin/
+- Admin (games and reviews): http://localhost:8000/admin/ (or the `ADMIN_URL` you set)
+
+The admin needs a password **and** a code from an authenticator app (see below).
 
 The `web` container applies migrations on startup, then runs gunicorn.
 
@@ -106,10 +110,47 @@ uv sync
 set -a && source .env && set +a
 uv run manage.py migrate
 uv run manage.py createsuperuser
+uv run manage.py setup_admin_2fa <username>
 uv run manage.py tailwind runserver   # runserver + live Tailwind rebuild
 ```
 
 On first run, django-tailwind-cli downloads the Tailwind binary into `.django_tailwind_cli/`.
+
+## Admin security (en français, pour le propriétaire)
+
+L'admin est protégée par trois verrous : un mot de passe **et** un code à 6 chiffres
+(double authentification), une adresse secrète (`ADMIN_URL`), et un blocage après
+5 mots de passe faux en 15 minutes (par nom d'utilisateur et adresse IP).
+
+**Avant le déploiement**, dans `.env` sur le serveur :
+- `ADMIN_URL` : une adresse secrète au hasard, par exemple `k3x9-gestion-7f2q/`
+  (sans `/` au début, avec un `/` à la fin). L'admin sera sur `https://votre-site/k3x9-gestion-7f2q/`
+  et `/admin/` répondra « page introuvable ».
+- `DEBUG=0`, un vrai `SECRET_KEY`, et le site servi en HTTPS. Derrière un reverse proxy
+  (nginx…) : `SECURE_PROXY_SSL_HEADER=X-Forwarded-Proto` et `CLIENT_IP_HEADER=X-Real-IP`
+  (ou `X-Forwarded-For`), seulement si ce proxy est le vôtre et remplit ces en-têtes.
+
+**Enregistrer son téléphone** (une fois, après le déploiement) :
+1. Sur le serveur : `docker compose exec web python manage.py setup_admin_2fa <votre-identifiant>`
+   (créez d'abord le compte avec `createsuperuser` si besoin).
+2. Dans Microsoft Authenticator : **+** → « Autre compte (Google, Facebook, etc.) » →
+   scannez le QR code affiché dans le terminal. S'il ne se lit pas, choisissez
+   « Ou entrez le code manuellement » et tapez la clé affichée en groupes de 4 caractères
+   (nom du compte : Undervolt Review). Si le QR code s'affiche mal sur un terminal à fond clair,
+   relancez avec `--reset --light-terminal`.
+3. L'entrée « Undervolt Review » apparaît et affiche un code à 6 chiffres qui change toutes
+   les 30 secondes. Connectez-vous à l'admin avec identifiant, mot de passe et ce code.
+
+**Codes de secours** : la commande affiche aussi 10 codes de secours, **une seule fois**.
+Chacun ne sert qu'une fois, à taper à la place du code à 6 chiffres si le téléphone est perdu.
+Notez-les sur papier ou dans un gestionnaire de mots de passe, jamais sur le serveur ni dans
+le dépôt. Plus de codes, ou téléphone changé : relancez la commande avec `--reset`
+(l'ancien téléphone et les anciens codes cessent de fonctionner).
+
+**Débloquer après trop d'essais** : attendre 15 minutes, ou sur le serveur
+`docker compose exec web python manage.py axes_reset` (tout débloquer) ou
+`axes_reset_username <votre-identifiant>`. Après plusieurs codes faux d'affilée, la saisie
+du code est aussi ralentie quelques secondes : attendez puis réessayez.
 
 ## Tests and quality
 

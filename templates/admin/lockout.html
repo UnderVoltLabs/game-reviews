@@ -1,0 +1,15 @@
+{% extends "admin/base_site.html" %}
+{% comment %}Shown by django-axes (HTTP 429) after too many failed admin logins.{% endcomment %}
+
+{% block title %}Connexion bloquée{% endblock %}
+{% block usertools %}{% endblock %}
+{% block nav-global %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <h1>Connexion bloquée</h1>
+  <p class="errornote">Trop de tentatives de connexion échouées. Le blocage dure {{ cooloff_timedelta }} (h:mm:ss) après la dernière tentative.</p>
+</div>
+{% endblock %}
