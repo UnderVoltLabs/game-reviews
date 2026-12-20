@@ -244,7 +244,8 @@ def test_fallback_lang_marks_only_a_french_fallback_under_english(
         ("filters:form", [], "/filtres/formulaire/", "/en/filters/form/"),
         ("tags:list", [], "/genres/", "/en/genres/"),
         ("tags:detail", ["action"], "/genres/action/", "/en/genres/action/"),
-        ("stats:summary", [], "/stats/", "/en/stats/"),
+        ("stats:index", [], "/stats/", "/en/stats/"),
+        ("stats:summary", [], "/stats/resume/", "/en/stats/summary/"),
         ("stats:platforms", [], "/stats/plateformes/", "/en/stats/platforms/"),
         ("admin:index", [], "/admin/", "/admin/"),
     ],
@@ -307,6 +308,8 @@ def test_language_links_keep_the_admin_url(language: str) -> None:
     [
         ("/jeux/7/?x=1", "/jeux/7/?x=1", "/en/games/7/?x=1"),
         ("/en/stats/platforms/", "/stats/plateformes/", "/en/stats/platforms/"),
+        ("/en/stats/", "/stats/", "/en/stats/"),
+        ("/stats/resume/", "/stats/resume/", "/en/stats/summary/"),
     ],
 )
 def test_language_links_absolute_url_uses_the_request_host(
@@ -495,7 +498,7 @@ def test_english_home_page_is_translated(client: Client) -> None:
     for text in (
         "Games tested under full load, scored out of 10.",
         "Powering up…",
-        'hx-get="/en/stats/"',
+        'hx-get="/en/stats/summary/"',
         'hx-get="/en/filters/form/"',
         "Sort and filter",
         'href="/en/filters/"',
@@ -521,6 +524,8 @@ def test_english_home_page_is_translated(client: Client) -> None:
             "Des jeux testés",
             "Mise sous tension",
             'hx-get="/stats/"',
+            'hx-get="/stats/resume/"',
+            'hx-get="/en/stats/"',
             'hx-get="/filtres/formulaire/"',
             "Trier et filtrer",
             "Voir toutes les reviews",
@@ -558,12 +563,51 @@ def test_english_genre_pages_are_translated(client: Client) -> None:
     assert ">Platform</span>" in listing
     assert "2 games" in listing
     assert 'href="/en/genres/plateforme/"' in listing
-    assert "<title>Genres</title>" in listing
-    assert "<title>Platform</title>" in detail
+    assert "<title>Genres · Undervolt Review</title>" in listing
+    assert "<title>Platform · Undervolt Review</title>" in detail
     assert ">Platform</h1>" in detail
     assert "All genres" in detail
     assert 'href="/en/genres/"' in detail
     _assert_absent(listing + detail, (*FRENCH_LAYOUT, "Plateforme", "jeux", "Tous les genres"))
+
+
+@pytest.mark.django_db
+def test_english_genre_pages_show_average_and_untested_games(client: Client) -> None:
+    """The English genre pages show the average, the tested cards and the untested games."""
+    game_id = _game()
+    untested = games_services.create_game(title="Neon Drift", platform="PC").pk
+    tags_services.set_game_genres(game_id=untested, names=["Plateforme"])
+    tags_services.create_tag(name="Course", slug="course")
+    course_game = games_services.create_game(title="Rally", platform="PC").pk
+    tags_services.add_game_to_tag(slug="course", game_id=course_game)
+
+    listing = _html(client, "/en/genres/")
+    detail = _html(client, "/en/genres/plateforme/")
+
+    assert "Average score 7.3 out of 10" in listing
+    assert "Not tested yet<" in listing
+    for text in (
+        "Tested games",
+        "Not tested yet",
+        f'href="/en/games/{game_id}/"',
+        f'href="/en/games/{untested}/"',
+        f'alt="Box art of {TITLE}"',
+        'aria-label="Score: 7.3 out of 10"',
+    ):
+        assert text in detail, text
+    assert detail.index("Tested games") < detail.index("Not tested yet")
+    _assert_absent(
+        listing + detail,
+        (
+            "Note moyenne",
+            "sur 10",
+            "Pas encore testé",
+            "Jeux testés",
+            "Jaquette de",
+            "7,3",
+            'href="/jeux/',
+        ),
+    )
 
 
 @pytest.mark.django_db
@@ -597,46 +641,118 @@ def test_english_genre_list_without_any_genre(client: Client) -> None:
 
 
 @pytest.mark.django_db
-def test_english_platform_stats_page_is_translated(client: Client) -> None:
-    """The English platform stats page translates its title, chart label and table."""
-    _game(with_media=False)
+def test_english_stats_page_is_translated(client: Client) -> None:
+    """The English stats page translates every block: figures, extremes, criteria, platforms."""
+    game_id = _game()
+    other = games_services.create_game(title="Neon Drift", platform="PC").pk
+    reviews_services.create_review(
+        game_id=other, scores={"jouabilite": 6}, published_on=date(2026, 1, 5)
+    )
 
-    html = _html(client, "/en/stats/platforms/")
+    html = _html(client, "/en/stats/")
 
     assert '<html lang="en">' in html
-    assert "Average score by platform" in html
-    assert 'data-dataset-label="Average score"' in html
-    assert (
-        "Bar chart: average score out of 10 for 1 platform. The value is listed in the table below."
-        in html
+    for text in (
+        "<title>Stats · Undervolt Review</title>",
+        "Test bench readings",
+        "Key figures",
+        "Highest score",
+        "Lowest score",
+        f'href="/en/games/{game_id}/"',
+        f'href="/en/games/{other}/"',
+        f'alt="Box art of {TITLE}"',
+        'aria-label="Score: 7.3 out of 10"',
+        'aria-label="Score: 6 out of 10"',
+        "Average by criterion",
+        *SEEDED_ENGLISH.values(),
+        ", weight 3",
+        ", weight 2",
+        "9.0",
+        "Never scored",
+        "Score distribution",
+        "1 review scored 7",
+        "1 review scored 6",
+        "0 reviews scored 0",
+        "Average score by platform",
+        ">Platform</th>",
+        ">Average score</th>",
+        "7.3",
+        '<span class="sr-only"> out of 10</span>',
+    ):
+        assert text in html, text
+    assert html.index(f'href="/en/games/{game_id}/"') < html.index(f'href="/en/games/{other}/"')
+    assert re.findall(r'<th scope="row">([^<]*)</th>', html) == ["Megadrive", "PC"]
+    _assert_absent(
+        html,
+        (
+            *FRENCH_LAYOUT,
+            *FRENCH_CRITERIA,
+            "Banc de mesure",
+            "Chiffres clés",
+            "Meilleure note",
+            "Note la plus basse",
+            "Moyenne par critère",
+            "Jamais noté",
+            "Répartition",
+            "notée",
+            "Note moyenne",
+            "Note :",
+            "sur 10",
+            "Jaquette de",
+            "coefficient",
+            "7,3",
+            "9,0",
+            'href="/jeux/',
+        ),
     )
-    assert "<td>7.3 out of 10</td>" in html
-    assert ">Platform</th>" in html
-    _assert_absent(html, (*FRENCH_LAYOUT, "Note moyenne", "Graphique en barres", "sur 10", "7,3"))
 
 
 @pytest.mark.django_db
-def test_platform_stats_chart_label_plural_in_both_languages(client: Client) -> None:
-    """Two platforms use the plural chart description, in French and in English."""
+def test_french_stats_page_for_an_english_browser(client: Client) -> None:
+    """The unprefixed stats page stays French, decimal comma included."""
     _game(with_media=False)
-    other = games_services.create_game(title="Neon Drift", platform="PC").pk
-    reviews_services.create_review(game_id=other, scores={"jouabilite": 6})
 
-    english = _html(client, "/en/stats/platforms/")
-    french = _html(client, "/stats/plateformes/")
+    html = _html(client, "/stats/", headers=ENGLISH_BROWSER)
 
-    assert "for each of the 2 platforms. The values are listed in the table below." in english
-    assert "pour chacune des 2 plateformes. Les valeurs sont détaillées" in french
-    assert 'data-dataset-label="Note moyenne"' in french
+    assert '<html lang="fr">' in html
+    for text in (
+        "Banc de mesure",
+        "Meilleure note",
+        "Moyenne par critère",
+        "Jamais noté",
+        "1 review notée 7",
+        'aria-label="Note : 7,3 sur 10"',
+        "9,0",
+        ", coefficient 3",
+    ):
+        assert text in html, text
+    _assert_absent(html, ("Test bench", "Never scored", "Highest score", "out of 10", "7.3<"))
 
 
 @pytest.mark.django_db
-def test_english_platform_stats_empty_state(client: Client) -> None:
-    """With no review, the English platform stats page shows the English empty state."""
-    html = _html(client, "/en/stats/platforms/")
+def test_stats_distribution_plural_in_both_languages(client: Client) -> None:
+    """Two reviews in a bucket use the plural sentence, in French and in English."""
+    game_id = _game(with_media=False)
+    reviews_services.create_review(game_id=game_id, scores={"jouabilite": 7})
+    reviews_services.create_review(game_id=game_id, scores={"jouabilite": 4})
+
+    english = _html(client, "/en/stats/")
+    french = _html(client, "/stats/")
+
+    assert "2 reviews scored 7" in english
+    assert "1 review scored 4" in english
+    assert "2 reviews notées 7" in french
+    assert "1 review notée 4" in french
+
+
+@pytest.mark.django_db
+def test_english_stats_empty_state(client: Client) -> None:
+    """With no review, the English stats page shows the English empty state."""
+    html = _html(client, "/en/stats/")
 
     assert "No review to measure yet." in html
-    assert "Pas encore de review" not in html
+    assert "Test bench readings" in html
+    _assert_absent(html, ("Pas encore de review", "Highest score", "Score distribution"))
 
 
 @pytest.mark.django_db
@@ -678,11 +794,11 @@ def test_switcher_and_alternates_on_the_french_game_page(client: Client) -> None
 @pytest.mark.django_db
 def test_switcher_on_the_english_page_marks_english_current(client: Client) -> None:
     """On an English page the English link is the current one and French points back."""
-    html = _html(client, "/en/stats/platforms/")
+    html = _html(client, "/en/stats/")
 
     links = _switcher(html)
-    assert _attr(links["fr"], "href") == "/stats/plateformes/"
-    assert _attr(links["en"], "href") == "/en/stats/platforms/"
+    assert _attr(links["fr"], "href") == "/stats/"
+    assert _attr(links["en"], "href") == "/en/stats/"
     assert 'aria-current="true"' in links["en"]
     assert "aria-current" not in links["fr"]
 
@@ -733,7 +849,7 @@ def test_hreflang_alternates_are_absolute_urls(client: Client) -> None:
     ("path", "french"),
     [
         ("/en/genres/", "http://testserver/genres/"),
-        ("/en/stats/platforms/", "http://testserver/stats/plateformes/"),
+        ("/en/stats/", "http://testserver/stats/"),
         (
             "/en/filters/?note_min=3&note_max=8",
             "http://testserver/filtres/?note_min=3&amp;note_max=8",
@@ -820,7 +936,7 @@ def test_htmx_results_switcher_escapes_a_hostile_query_string(client: Client) ->
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    "path", ["/filtres/formulaire/", "/en/filters/form/", "/stats/", "/en/stats/"]
+    "path", ["/filtres/formulaire/", "/en/filters/form/", "/stats/resume/", "/en/stats/summary/"]
 )
 def test_other_htmx_fragments_leave_the_switcher_alone(client: Client, path: str) -> None:
     """The home page fragments never replace the switcher with their own URL."""
@@ -841,8 +957,8 @@ def test_other_htmx_fragments_leave_the_switcher_alone(client: Client, path: str
     [
         ("/", "Reviews"),
         ("/en/", "Reviews"),
-        ("/stats/plateformes/", "Stats"),
-        ("/en/stats/platforms/", "Stats"),
+        ("/stats/", "Stats"),
+        ("/en/stats/", "Stats"),
         ("/genres/", "Genres"),
         ("/en/genres/", "Genres"),
         ("/genres/course/", "Genres"),
@@ -868,7 +984,7 @@ def test_nav_tabs_link_to_the_english_sections(client: Client) -> None:
     html = _html(client, "/en/genres/")
 
     assert _attr(_tab(html, "Reviews"), "href") == "/en/"
-    assert _attr(_tab(html, "Stats"), "href") == "/en/stats/platforms/"
+    assert _attr(_tab(html, "Stats"), "href") == "/en/stats/"
     assert _attr(_tab(html, "Genres"), "href") == "/en/genres/"
 
 
@@ -880,8 +996,8 @@ def test_stats_fragment_in_both_languages(client: Client) -> None:
     """The HTMX stats fragment is English under /en/ and French without a prefix."""
     _game(with_media=False)
 
-    english = _html(client, "/en/stats/", headers=HTMX)
-    french = _html(client, "/stats/", headers=HTMX)
+    english = _html(client, "/en/stats/summary/", headers=HTMX)
+    french = _html(client, "/stats/resume/", headers=HTMX)
 
     assert "<span>1 review</span>" in english
     assert "<span>Average score 7.3 out of 10</span>" in english
@@ -895,7 +1011,7 @@ def test_stats_fragment_plural_in_english(client: Client) -> None:
     game_id = _game(with_media=False)
     reviews_services.create_review(game_id=game_id, scores={"jouabilite": 6})
 
-    html = _html(client, "/en/stats/", headers=HTMX)
+    html = _html(client, "/en/stats/summary/", headers=HTMX)
 
     assert "<span>2 reviews</span>" in html
 

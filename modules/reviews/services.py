@@ -14,7 +14,7 @@ from django.utils.translation import gettext_lazy as _
 
 from config.i18n import fallback_lang, localized
 from modules.games import services as games_services
-from modules.games.services import GameDetail
+from modules.games.services import GameDetail, GameSummary
 from modules.reviews.models import Criterion, CriterionScore, Review
 from modules.tags import services as tags_services
 from modules.tags.services import TagSummary
@@ -260,6 +260,145 @@ def home_reviews(*, grid_size: int) -> HomeReviews:
         featured=cards[0] if cards else None,
         featured_criteria=top_criteria(review_id=reviews[0].pk) if reviews else [],
         grid=cards[1:],
+    )
+
+
+def one_decimal(*, value: float | Decimal) -> float:
+    """Round an average to one decimal, half up like the review scores (7.25 gives 7.3)."""
+    return float(Decimal(str(value)).quantize(SCORE_STEP, rounding=ROUND_HALF_UP))
+
+
+@dataclass(frozen=True, slots=True)
+class CriterionAverage:
+    """Average score given on one criterion across the reviews that score it."""
+
+    name: str
+    slug: str
+    weight: int
+    average: float | None
+    scored_count: int
+
+
+def criterion_averages() -> list[CriterionAverage]:
+    """Return every criterion in order with its average score (None when never scored)."""
+    stats = {
+        row["criterion_id"]: row
+        for row in CriterionScore.objects.filter(score__isnull=False)
+        .values("criterion_id")
+        .annotate(avg=Avg("score"), count=Count("id"))
+    }
+    return [
+        CriterionAverage(
+            name=localized(criterion.name, criterion.name_en),
+            slug=criterion.slug,
+            weight=criterion.weight,
+            average=one_decimal(value=row["avg"]) if row else None,
+            scored_count=row["count"] if row else 0,
+        )
+        for criterion in Criterion.objects.all()
+        for row in [stats.get(criterion.pk)]
+    ]
+
+
+@dataclass(frozen=True, slots=True)
+class ScoreBucket:
+    """How many reviews scored within one whole point (7 holds 7.0 to 7.9)."""
+
+    score: int
+    count: int
+
+
+def score_distribution() -> list[ScoreBucket]:
+    """Return the review count for each whole point from 0 to 10."""
+    counts = [0] * 11
+    for score in Review.objects.values_list("score", flat=True):
+        counts[min(int(score), 10)] += 1
+    return [ScoreBucket(score=point, count=count) for point, count in enumerate(counts)]
+
+
+@dataclass(frozen=True, slots=True)
+class ScoreExtremes:
+    """The best and the worst review; worst is None when every review has the same score."""
+
+    best: ReviewCard | None
+    worst: ReviewCard | None
+
+
+def score_extremes() -> ScoreExtremes:
+    """Return the best and the worst game by its latest review, as cards (ties: most recent)."""
+    # Latest review per game only: the card links to the game page, which shows that review.
+    latest = Review.objects.order_by("game_id", "-published_on", "-id").distinct("game_id")
+    candidates = Review.objects.filter(pk__in=latest.values("pk"))
+    best = candidates.order_by("-score", "-published_on", "-id").first()
+    worst = candidates.order_by("score", "-published_on", "-id").first()
+    if best is None or worst is None:
+        return ScoreExtremes(best=None, worst=None)
+    if worst.score == best.score:
+        return ScoreExtremes(best=_build_cards([best])[0], worst=None)
+    best_card, worst_card = _build_cards([best, worst])
+    return ScoreExtremes(best=best_card, worst=worst_card)
+
+
+def _latest_review_by_game(game_ids: Iterable[int]) -> dict[int, Review]:
+    """Return each given game's most recent review, keyed by game id."""
+    latest: dict[int, Review] = {}
+    reviews = Review.objects.filter(game_id__in=set(game_ids)).order_by("-published_on", "-id")
+    for review in reviews:
+        latest.setdefault(review.game_id, review)
+    return latest
+
+
+@dataclass(frozen=True, slots=True)
+class GenreCard:
+    """One genre on the genres page: its games and the average of their latest reviews."""
+
+    name: str
+    slug: str
+    game_count: int
+    reviewed_count: int
+    average_score: float | None
+
+
+def genre_cards() -> list[GenreCard]:
+    """Return every genre with its game count and the average of its games' latest reviews."""
+    tags = tags_services.list_tags()
+    ids_by_tag = tags_services.game_ids_by_tag()
+    latest = _latest_review_by_game({game_id for ids in ids_by_tag.values() for game_id in ids})
+    cards = []
+    for tag in tags:
+        scores = [latest[i].score for i in ids_by_tag.get(tag.slug, []) if i in latest]
+        cards.append(
+            GenreCard(
+                name=tag.name,
+                slug=tag.slug,
+                game_count=tag.game_count,
+                reviewed_count=len(scores),
+                average_score=one_decimal(value=sum(scores) / len(scores)) if scores else None,
+            )
+        )
+    return cards
+
+
+@dataclass(frozen=True, slots=True)
+class GenrePage:
+    """One genre: its reviewed games as cards, best first, then the games not yet tested."""
+
+    name: str
+    slug: str
+    reviewed: list[ReviewCard]
+    untested: list[GameSummary]
+
+
+def genre_page(*, slug: str) -> GenrePage:
+    """Return a genre's page data; raise tags_services.TagNotFoundError for an unknown slug."""
+    detail = tags_services.tag_detail(slug=slug)
+    latest = _latest_review_by_game(game.id for game in detail.games)
+    reviews = sorted(latest.values(), key=lambda r: (-r.score, -r.published_on.toordinal(), -r.pk))
+    return GenrePage(
+        name=detail.name,
+        slug=detail.slug,
+        reviewed=_build_cards(reviews),
+        untested=[game for game in detail.games if game.id not in latest],
     )
 
 

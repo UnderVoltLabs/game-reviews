@@ -33,7 +33,7 @@
         {% url 'reviews:home' as home_url %}
         {% with section=request.resolver_match.namespace %}
         <a href="{{ home_url }}" class="tab"{% if request.path == home_url %} aria-current="page"{% endif %}>{% translate "Reviews" %}</a>
-        <a href="{% url 'stats:platforms' %}" class="tab"{% if section == "stats" %} aria-current="page"{% endif %}>{% translate "Stats" %}</a>
+        <a href="{% url 'stats:index' %}" class="tab"{% if section == "stats" %} aria-current="page"{% endif %}>{% translate "Stats" %}</a>
         <a href="{% url 'tags:list' %}" class="tab"{% if section == "tags" %} aria-current="page"{% endif %}>{% translate "Genres" %}</a>
         {% endwith %}
       </nav>

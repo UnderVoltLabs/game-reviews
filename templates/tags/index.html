@@ -1,18 +1,27 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n l10n %}
 
-{% block title %}{% translate "Genres" %}{% endblock %}
+{% block title %}{% translate "Genres" %} · Undervolt Review{% endblock %}
 
 {% block content %}
 <section aria-labelledby="genres">
-  <h1 id="genres" class="bus-heading page-title mb-8">{% translate "Genres" %}</h1>
-  {% if tags %}
-    <ul class="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
-      {% for tag in tags %}
+  <h1 id="genres" class="bus-heading page-title mb-12">{% translate "Genres" %}</h1>
+  {% if genres %}
+    <ul class="genre-grid">
+      {% for genre in genres %}
         <li class="glow-frame">
-          <a href="{% url 'tags:detail' tag.slug %}" class="panel flex h-full flex-col gap-2 p-6">
-            <span class="label !text-text">{{ tag.name }}</span>
-            <span class="label">{% blocktranslate trimmed count count=tag.game_count %}{{ count }} jeu{% plural %}{{ count }} jeux{% endblocktranslate %}</span>
+          <a href="{% url 'tags:detail' genre.slug %}" class="panel genre-card">
+            {% include "tags/_genre_icon.html" with slug=genre.slug %}
+            <span class="genre-card-body">
+              <span class="genre-card-name">{{ genre.name }}</span>
+              <span class="label">{% blocktranslate trimmed count count=genre.game_count %}{{ count }} jeu{% plural %}{{ count }} jeux{% endblocktranslate %}</span>
+              {% if genre.average_score is not None %}
+                <span class="label genre-card-score">{% blocktranslate trimmed with score=genre.average_score|floatformat:1 %}Note moyenne {{ score }} sur 10{% endblocktranslate %}</span>
+                <span class="criterion-gauge genre-card-gauge" style="--score: {{ genre.average_score|unlocalize }}" aria-hidden="true"></span>
+              {% else %}
+                <span class="label">{% translate "Pas encore testé" %}</span>
+              {% endif %}
+            </span>
           </a>
         </li>
       {% endfor %}

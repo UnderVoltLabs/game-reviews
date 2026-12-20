@@ -1,18 +1,27 @@
+import itertools
+from datetime import date
+from pathlib import Path
+from uuid import uuid4
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import Client
 from django.urls import reverse
 from django.utils import translation
-from pytest_django import DjangoAssertNumQueries
+from pytest_django import DjangoAssertNumQueries, Settings
 
 from modules.games import services as games_services
+from modules.games.services import GameMetadata, MediaFile
+from modules.reviews import services as reviews_services
 from modules.tags import services as tags_services
 from modules.tags.models import Tag
 from tests.admin_login import login_verified
 
 XSS = "<script>alert(1)</script>"
 ESCAPED_XSS = "&lt;script&gt;alert(1)&lt;/script&gt;"
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+_SCREENSCRAPER_IDS = itertools.count(9000)
 
 
 def _link(slug: str, *game_titles: str) -> None:
@@ -598,7 +607,7 @@ def test_genres_tab_current_only_on_genres_pages(client: Client) -> None:
 
     assert current in client.get("/genres/").content.decode()
     assert current in client.get("/genres/action/").content.decode()
-    for path in ("/", "/stats/plateformes/", "/filtres/"):
+    for path in ("/", "/stats/", "/filtres/"):
         html = client.get(path).content.decode()
         assert current not in html
         assert idle in html
@@ -615,6 +624,297 @@ def test_views_escape_tag_name_and_game_title(client: Client) -> None:
         html = client.get(path).content.decode()
         assert XSS not in html
         assert ESCAPED_XSS in html
+
+
+# views: genre cards and genre page, with reviews and covers
+
+
+def _scored(game_id: int, score: int, published_on: date = date(2026, 12, 1)) -> None:
+    """Review a game with a single Jouabilité score, which becomes the review score."""
+    reviews_services.create_review(
+        game_id=game_id, scores={"jouabilite": score}, published_on=published_on
+    )
+
+
+def _game(title: str, platform: str = "PC") -> int:
+    """Create a game and return its id."""
+    return games_services.create_game(title=title, platform=platform).pk
+
+
+def _genre(slug: str, *game_ids: int) -> None:
+    """Create a genre named after its slug, holding the given games."""
+    tags_services.create_tag(name=slug.capitalize(), slug=slug)
+    for game_id in game_ids:
+        tags_services.add_game_to_tag(slug=slug, game_id=game_id)
+
+
+@pytest.fixture
+def media_dir(settings: Settings, tmp_path: Path) -> Path:
+    """Point MEDIA_ROOT at a temporary directory; return the directory of the source files."""
+    settings.MEDIA_ROOT = tmp_path / "media"
+    source = tmp_path / "source"
+    source.mkdir()
+    return source
+
+
+def _imaged_game(source: Path, title: str, kinds: tuple[str, ...]) -> int:
+    """Create a game with one PNG per media kind (box_2d is the cover); return its id."""
+    media = []
+    for kind in kinds:
+        path = source / f"{uuid4().hex}.src"
+        path.write_bytes(PNG)
+        media.append(MediaFile(kind=kind, path=path, extension="png"))
+    saved = games_services.save_game_metadata(
+        metadata=GameMetadata(
+            screenscraper_id=next(_SCREENSCRAPER_IDS),
+            screenscraper_system_id=None,
+            title=title,
+            platform="PC",
+            release_date=None,
+            publisher="",
+            developer="",
+            players="",
+            synopsis="",
+            community_rating=None,
+        ),
+        media=media,
+    )
+    return saved.game_id
+
+
+@pytest.mark.django_db
+def test_list_view_renders_the_genre_cards(client: Client) -> None:
+    """The list page renders tags/index.html with genre_cards() as `genres`."""
+    game = _game("Neon Drift")
+    _scored(game, 7)
+    _genre("action", game)
+
+    response = client.get("/genres/")
+
+    assert response.status_code == 200
+    assert "tags/index.html" in [t.name for t in response.templates]
+    assert response.context["genres"] == reviews_services.genre_cards()
+    assert "<title>Genres · Undervolt Review</title>" in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_list_view_shows_the_latest_average_and_the_untested_label(client: Client) -> None:
+    """A reviewed genre shows the average of latest reviews; an untested one says so."""
+    replayed = _game("Replayed")
+    steady = _game("Steady")
+    _scored(replayed, 2, date(2026, 1, 1))
+    _scored(replayed, 9, date(2026, 6, 1))
+    _scored(steady, 8)
+    _genre("action", replayed, steady)
+    _genre("rpg", _game("Untested"))
+
+    html = client.get("/genres/").content.decode()
+
+    action, _, rpg = html.partition('href="/genres/rpg/"')
+    assert "Note moyenne 8,5 sur 10" in action
+    assert "Pas encore testé<" not in action
+    assert "Pas encore testé<" in rpg
+    assert "Note moyenne" not in rpg
+
+
+@pytest.mark.django_db
+def test_list_view_average_rounds_half_up(client: Client) -> None:
+    """Latest reviews of 7.3 and 7.4 average 7.35, shown as 7,4 on the genre card."""
+    first = _game("First")
+    second = _game("Second")
+    # (9 + 7 + 6) / 3 = 7.33 -> 7.3; (8 * 3 + 7 + 6) / 5 = 7.4 (Jouabilité weighs 3).
+    reviews_services.create_review(
+        game_id=first, scores={"graphismes": 9, "animation": 7, "bande-son": 6}
+    )
+    reviews_services.create_review(
+        game_id=second, scores={"jouabilite": 8, "graphismes": 7, "animation": 6}
+    )
+    _genre("action", first, second)
+
+    html = client.get("/genres/").content.decode()
+
+    assert "Note moyenne 7,4 sur 10" in html
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("slug", "icon"),
+    [
+        ("plateforme-shooter-scrolling", "shooter"),
+        ("action-aventure", "adventure"),
+        ("plateforme-run-jump", "platform"),
+        ("action", "action"),
+        ("compilation", "compilation"),
+        ("course", "racing"),
+        ("jeu-de-role-rpg", "rpg"),
+        ("divers", "generic"),
+    ],
+)
+def test_list_view_shows_one_icon_per_genre_without_covers(
+    client: Client, media_dir: Path, slug: str, icon: str
+) -> None:
+    """Each genre card shows one pictogram picked by slug keyword, and no cover image."""
+    _genre(slug, _imaged_game(media_dir, "Boxed", ("box_2d", "box_3d")))
+
+    html = client.get("/genres/").content.decode()
+
+    card = html.split(f'href="/genres/{slug}/"', 1)[1].split("</a>", 1)[0]
+    assert card.count('<svg class="genre-icon"') == 1
+    assert f'data-icon="{icon}"' in card
+    assert "<img" not in card
+
+
+@pytest.mark.django_db
+def test_list_view_query_count_stays_flat(
+    client: Client, django_assert_max_num_queries: DjangoAssertNumQueries
+) -> None:
+    """The genres page costs a fixed number of queries, whatever the games and genres."""
+    for index in range(12):
+        game = _game(f"Game {index}")
+        _scored(game, index % 11)
+        tags_services.set_game_genres(game_id=game, names=["Action", f"Genre {index % 4}"])
+
+    with django_assert_max_num_queries(6):
+        response = client.get("/genres/")
+
+    assert response.status_code == 200
+
+
+@pytest.mark.django_db
+def test_detail_view_renders_the_genre_page(client: Client) -> None:
+    """The detail page renders genre_page() as `genre`, its cards through reviews/_card.html."""
+    game = _game("Neon Drift")
+    _scored(game, 7)
+    _genre("action", game)
+
+    response = client.get("/genres/action/")
+    templates = [t.name for t in response.templates]
+
+    assert response.status_code == 200
+    assert "tags/detail.html" in templates
+    assert "reviews/_card.html" in templates
+    assert response.context["genre"] == reviews_services.genre_page(slug="action")
+    assert "<title>Action · Undervolt Review</title>" in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_detail_view_reviewed_cards_best_first(client: Client) -> None:
+    """Reviewed games show as cards, best latest score first, with no untested section."""
+    replayed = _game("Replayed")
+    top = _game("Top")
+    steady = _game("Steady")
+    _scored(replayed, 10, date(2026, 1, 1))
+    _scored(replayed, 3, date(2026, 6, 1))
+    _scored(top, 9)
+    _scored(steady, 5)
+    _genre("action", replayed, top, steady)
+
+    html = client.get("/genres/action/").content.decode()
+
+    assert "Jeux testés" in html
+    positions = [html.index(f">{title}</a>") for title in ("Top", "Steady", "Replayed")]
+    assert positions == sorted(positions)
+    assert 'aria-label="Note : 9 sur 10"' in html
+    assert 'aria-label="Note : 3 sur 10"' in html
+    assert 'aria-label="Note : 10 sur 10"' not in html
+    assert html.count(f'href="/jeux/{replayed}/"') == 1
+    assert html.count("score-disc") == 3
+    assert "Pas encore testés" not in html
+    assert "Aucun jeu dans ce genre pour le moment." not in html
+
+
+@pytest.mark.django_db
+def test_detail_view_only_untested_games(client: Client) -> None:
+    """A genre with only untested games shows them, each linked to its game page."""
+    first = _game("Neon Drift", "Switch")
+    second = _game("Alpha", "PC")
+    _genre("action", first, second)
+
+    response = client.get("/genres/action/")
+    html = response.content.decode()
+
+    assert "Pas encore testés" in html
+    assert f'href="/jeux/{first}/"' in html
+    assert f'href="/jeux/{second}/"' in html
+    assert html.index("Alpha") < html.index("Neon Drift")
+    assert "Switch" in html
+    assert "Jeux testés" not in html
+    assert "score-disc" not in html
+    assert "reviews/_card.html" not in [t.name for t in response.templates]
+    assert "Aucun jeu dans ce genre pour le moment." not in html
+
+
+@pytest.mark.django_db
+def test_detail_view_reviewed_then_untested(client: Client) -> None:
+    """With both kinds of games, the reviewed cards come before the untested section."""
+    reviewed = _game("Reviewed")
+    untested = _game("Untested")
+    _scored(reviewed, 6)
+    _genre("action", reviewed, untested)
+
+    html = client.get("/genres/action/").content.decode()
+
+    assert html.index(">Reviewed</a>") < html.index("Pas encore testés") < html.index("Untested")
+    assert f'href="/jeux/{untested}/"' in html
+
+
+@pytest.mark.django_db
+def test_detail_view_untested_covers(client: Client, media_dir: Path) -> None:
+    """An untested game shows its 3D box, else its cover, else no image."""
+    boxed = _imaged_game(media_dir, "Boxed", ("box_2d", "box_3d"))
+    covered = _imaged_game(media_dir, "Covered", ("box_2d",))
+    bare = _imaged_game(media_dir, "Bare", ())
+    _genre("action", boxed, covered, bare)
+    games = games_services.get_game_summaries([boxed, covered])
+
+    html = client.get("/genres/action/").content.decode()
+
+    assert f'src="{games[boxed].box_3d_url}"' in html
+    assert f'src="{games[boxed].image_url}"' not in html
+    assert f'src="{games[covered].image_url}"' in html
+    untested = html.split("Pas encore testés", 1)[1]
+    assert untested.count("<img") == 2
+
+
+@pytest.mark.django_db
+def test_detail_view_empty_genre_has_no_section(client: Client) -> None:
+    """A genre without games shows only its empty state."""
+    tags_services.create_tag(name="Vide", slug="vide")
+
+    html = client.get("/genres/vide/").content.decode()
+
+    assert "Aucun jeu dans ce genre pour le moment." in html
+    assert "Jeux testés" not in html
+    assert "Pas encore testés" not in html
+
+
+@pytest.mark.django_db
+def test_detail_view_escapes_reviewed_title_and_platform(client: Client) -> None:
+    """A reviewed game's hostile title and platform are escaped in its card."""
+    game = _game(XSS, XSS)
+    _scored(game, 7)
+    _genre("action", game)
+
+    html = client.get("/genres/action/").content.decode()
+
+    assert XSS not in html
+    assert html.count(ESCAPED_XSS) >= 2
+
+
+@pytest.mark.django_db
+def test_detail_view_query_count_stays_flat(
+    client: Client, django_assert_max_num_queries: DjangoAssertNumQueries
+) -> None:
+    """The genre page costs a fixed number of queries, whatever its game count."""
+    ids = [_game(f"Game {index}") for index in range(12)]
+    for index, game_id in enumerate(ids[:8]):
+        _scored(game_id, index)
+    _genre("action", *ids)
+
+    with django_assert_max_num_queries(10):
+        response = client.get("/genres/action/")
+
+    assert response.status_code == 200
 
 
 # admin
@@ -638,3 +938,42 @@ def test_admin_anonymous_is_redirected_to_login(client: Client) -> None:
 
         assert response.status_code == 302
         assert "/login/" in response["Location"]
+
+
+@pytest.mark.parametrize(
+    ("slug", "icon"),
+    [
+        ("shoot-em-up", "shooter"),
+        ("tir", "shooter"),
+        ("fps", "shooter"),
+        ("course-automobile", "racing"),
+        ("combat", "fighting"),
+        ("beat-them-all", "fighting"),
+        ("sport-football", "sport"),
+        ("rpg", "rpg"),
+        ("role-playing", "rpg"),
+        ("strategie", "strategy"),
+        ("reflexion", "puzzle"),
+        ("puzzle-game", "puzzle"),
+        ("simulation-vol", "simulation"),
+        ("plateforme", "platform"),
+        ("platform", "platform"),
+        ("aventure", "adventure"),
+        ("action", "action"),
+        ("compilation", "compilation"),
+        ("divers", "generic"),
+        ("", "generic"),
+        # Most specific first, and short words only match whole slug words.
+        ("plateforme-shooter-scrolling", "shooter"),
+        ("action-aventure", "adventure"),
+        ("course-de-combat", "racing"),
+        ("tirelire", "generic"),
+        ("transport", "generic"),
+        ("controle", "generic"),
+    ],
+)
+def test_genre_icon_picks_by_slug_keyword(slug: str, icon: str) -> None:
+    """The genre_icon tag maps a slug to its pictogram, most specific keyword first."""
+    from modules.tags.templatetags.genre_icons import genre_icon
+
+    assert genre_icon(slug) == icon

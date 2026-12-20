@@ -18,6 +18,7 @@
   --color-cyan: #4df3ff; /* the only neon */
   --color-blue: #1e90ff;
   --color-ice: #8fb7ff;
+  --color-steel: #4f76a3; /* undervolted scores (0-2), greyed: 4.3:1 on panel, 3.2:1 on line-dim */
 
   /* Type: Michroma for headings, Barlow for text, Share Tech Mono for labels */
   --font-display: "Michroma", ui-sans-serif, sans-serif;
@@ -314,12 +315,42 @@
     background-color: var(--color-text);
   }
 
+  /* Score charge (DESIGN.md "Note = tension", tokens `charge`): one scale for the disc, the
+     criterion gauges and the histogram channels, driven by --score (0-10).
+     --volt: steel up to 2, toward blue at 6, toward cyan (full from 8.5), mixed in oklab.
+     --core: a white core line in the lit segments, fading in from 8.5 to 10.
+     --g, --g2: halo strength, 0 under 3, 1 at 10 (the far halo layer uses g²).
+     --hot: 8.5-10 overdrive (white core, bloom).
+     --arc-n: arc density, the share of the 16 arc frames that light (DESIGN.md `arcs`).
+     --arc-a: arc strength (opacity), 0.55 just above 0, full from 7; none at 0 (no lit part).
+     --arc-s2/-s3/-s5: phase shifts from the position in a list (see below). */
+  .score-disc,
+  .criterion-gauge,
+  .stats-histogram-fill {
+    --arc-n: max(0.06, (var(--score, 0) - 1) / 9 * 1.05);
+    --arc-a: calc(min(1, 0.55 + 0.065 * var(--score, 0)) * min(1, var(--score, 0) * 10));
+    --arc-delay: calc(
+      var(--score, 0) * -0.37s + var(--arc-s2, 0s) + var(--arc-s3, 0s) + var(--arc-s5, 0s)
+    );
+    --arc-time: calc(2.4s - 0.08s * var(--score, 0));
+    --volt-a: clamp(0, (var(--score, 0) - 2) / 4, 1);
+    --volt-b: clamp(0, (var(--score, 0) - 6) / 2.5, 1);
+    --volt: color-mix(
+      in oklab,
+      var(--color-cyan) calc(var(--volt-b) * 100%),
+      color-mix(in oklab, var(--color-blue) calc(var(--volt-a) * 100%), var(--color-steel))
+    );
+    --hot: clamp(0, (var(--score, 0) - 8.5) / 1.5, 1);
+    --core: color-mix(in srgb, var(--color-text) calc(var(--hot) * 100%), transparent);
+    --g: clamp(0, (var(--score, 0) - 3) / 7, 1);
+    --g2: calc(var(--g) * var(--g));
+  }
+
   /* Score gauge: 10 segments filled by --score (out of 10), white number in the center.
-     The score is the charge: it sets how bright the filled segments are and how strong the
-     halo is. The halo sits on .score-ring (the mask on its ::before would cut it), behind the
-     number, which never glows. Markup: <div class="score-disc"><span class="score-ring"></span>N</div> */
+     The score is the charge (see above): segment colour, halo and arcs. The halo sits on
+     .score-ring (the mask on its ::before would cut it), behind the number, which never
+     glows. Markup: <div class="score-disc"><span class="score-ring"></span>N</div> */
   .score-disc {
-    --charge: calc(var(--score, 0) / 10);
     position: relative;
     isolation: isolate;
     display: grid;
@@ -333,43 +364,106 @@
     white-space: nowrap; /* "7,4" never wraps at its comma */
     color: var(--color-text);
   }
+  /* Halo: none under 3, near and mid layers in g, far blue layer in g², plus a wide cyan
+     bloom from 8.5. At 10 it bleeds into the disc, but the white number keeps over 7:1. */
   .score-ring {
     position: absolute;
     inset: 0;
     z-index: -1;
     filter: drop-shadow(
-        0 0 4px color-mix(in srgb, var(--color-cyan) calc(var(--charge) * 100%), transparent)
+        0 0 calc(1px + 3px * var(--g))
+          color-mix(in srgb, var(--color-cyan) calc(var(--g) * 100%), transparent)
       )
       drop-shadow(
-        0 0 calc(16px * var(--charge))
-          color-mix(in srgb, var(--color-cyan) calc(var(--charge) * 75%), transparent)
+        0 0 calc(2px + 16px * var(--g))
+          color-mix(in srgb, var(--color-cyan) calc(var(--g) * 85%), transparent)
       )
       drop-shadow(
-        0 0 calc(48px * var(--charge))
-          color-mix(in srgb, var(--color-blue) calc(var(--charge) * 65%), transparent)
+        0 0 calc(32px * var(--hot))
+          color-mix(in srgb, var(--color-cyan) calc(var(--hot) * 60%), transparent)
+      )
+      drop-shadow(
+        0 0 calc(4px + 48px * var(--g2))
+          color-mix(in srgb, var(--color-blue) calc(var(--g2) * 85%), transparent)
       );
   }
-  .score-ring::before {
+  /* Ring, cut into 10 segments (one per point) with a 3.6deg gap */
+  .score-ring::before,
+  .score-ring::after {
     content: "";
     position: absolute;
     inset: 0;
     border-radius: var(--radius-disc);
-    /* Low scores are undervolted: the fill drifts from cyan toward line-idle. A decimal score
-       (7.4) lights part of the next segment: the hard stop lands inside it, at 74% */
-    background: conic-gradient(
-      color-mix(
-          in oklab,
-          var(--color-cyan) calc(35% + var(--score, 0) * 6.5%),
-          var(--color-line-idle)
-        )
-        calc(var(--score, 0) * 10%),
-      var(--color-line-dim) 0
-    );
-    /* Ring, cut into 10 segments (one per point) with a 3.6deg gap */
     mask:
       radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)),
       repeating-conic-gradient(#000 0 32.4deg, transparent 32.4deg 36deg);
     mask-composite: intersect;
+  }
+  /* Lit arc. A decimal score (7.4) lights part of the next segment: the hard stop lands inside
+     it, at 74% */
+  .score-ring::before {
+    background: conic-gradient(
+      var(--volt) calc(var(--score, 0) * 10%),
+      var(--color-line-dim) 0
+    );
+  }
+  /* Overdrive core: a 2px white line along the middle of the lit segments (8.5 to 10).
+     mask-image only: the mask shorthand would reset mask-composite to add, and the core would
+     then fill the whole lit sector behind the number. */
+  .score-ring::after {
+    background: conic-gradient(var(--core) calc(var(--score, 0) * 10%), transparent 0);
+    mask-image:
+      radial-gradient(
+        farthest-side,
+        transparent calc(100% - 4px),
+        #000 calc(100% - 3.5px) calc(100% - 1.5px),
+        transparent calc(100% - 1px)
+      ),
+      repeating-conic-gradient(#000 0 32.4deg, transparent 32.4deg 36deg);
+  }
+
+  /* Electric aura (DESIGN.md `arcs`): jagged arcs that leave the lit part, on layers of their
+     own (siblings of the filtered layer that carries the halo). Each layer is a fixed SVG
+     image whose glow is drawn in it (a blue sheath, a cyan stroke, a near-white core: no CSS
+     filter), and the crackle below only swaps its shape by transform and its strength by
+     opacity, in steps. At rest (no animation: reduced motion, or effects off) the arcs stay
+     frozen on their first shape (--arc-still): none up to about 4.4, a third of their
+     strength at 5, full from about 6.1. */
+  .score-disc::before,
+  .score-disc::after,
+  .criterion-gauge::after,
+  .stats-histogram-fill::after {
+    --arc-still: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.4) * 5, 1));
+    content: "";
+    position: absolute;
+    opacity: var(--arc-still);
+    pointer-events: none;
+    background-repeat: no-repeat;
+  }
+  /* Disc: two clusters of arcs drawn within 0-60deg clockwise from 12 o'clock (no point past
+     58deg), from the ring's outer edge outward (never inward over the number). The layer is
+     the disc plus 16% on each side (viewBox 132, centre 66, ring edge r = 50). Each frame
+     rotates the cluster within the lit part (--arc-sweep: how far it can turn and stay in
+     it) and mirrors every other one. Under 60deg lit (a score under 5/3) a cluster cannot
+     fit, so the disc has no arcs (--arc-a is 0 there). ::before sits under the ring, ::after
+     over it, both under the number. */
+  .score-disc::before,
+  .score-disc::after {
+    --arc-a: calc(
+      min(1, 0.55 + 0.065 * var(--score, 0)) *
+        clamp(0, (var(--score, 0) * 36 - 60) * 100 + 1, 1)
+    );
+    --arc-sweep: max(0deg, var(--score, 0) * 36deg - 60deg);
+    inset: -16%;
+    z-index: -1;
+    background-size: 100% 100%;
+    transform: rotate(calc(var(--arc-sweep) * 0.15));
+  }
+  .score-disc::before {
+    background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 132'><g fill='none' stroke-linejoin='bevel'><path d='M70.4 16.2L76.1 8.9L79.7 14.8L87.2 7.7L90.5 15.7L98.4 12L100.3 20.5L107.6 21.4L103.7 33.2M98.4 12L98 8.2M106.9 37.3L113.5 36.3L109.3 41' stroke='%231E90FF' stroke-opacity='.35' stroke-width='5'/><path d='M70.4 16.2L76.1 8.9L79.7 14.8L87.2 7.7L90.5 15.7L98.4 12L100.3 20.5L107.6 21.4L103.7 33.2M98.4 12L98 8.2M106.9 37.3L113.5 36.3L109.3 41' stroke='%234DF3FF' stroke-opacity='.85' stroke-width='2.4'/><path d='M70.4 16.2L76.1 8.9L79.7 14.8L87.2 7.7L90.5 15.7L98.4 12L100.3 20.5L107.6 21.4L103.7 33.2M98.4 12L98 8.2M106.9 37.3L113.5 36.3L109.3 41' stroke='%23EFFFFF' stroke-width='1.2'/></g></svg>");
+  }
+  .score-disc::after {
+    background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 132'><g fill='none' stroke-linejoin='bevel'><path d='M69.5 16.1L73.8 10.6L77.2 13.2L82.8 7.4L86.4 12.8L91.4 11.6L91 22.7M82.8 7.4L86.1 4.2M96.8 26.6L104.1 23.6L104.1 29.2L111.2 28.1L110.5 33.7L108.4 39.5' stroke='%231E90FF' stroke-opacity='.35' stroke-width='5'/><path d='M69.5 16.1L73.8 10.6L77.2 13.2L82.8 7.4L86.4 12.8L91.4 11.6L91 22.7M82.8 7.4L86.1 4.2M96.8 26.6L104.1 23.6L104.1 29.2L111.2 28.1L110.5 33.7L108.4 39.5' stroke='%234DF3FF' stroke-opacity='.85' stroke-width='2.4'/><path d='M69.5 16.1L73.8 10.6L77.2 13.2L82.8 7.4L86.4 12.8L91.4 11.6L91 22.7M82.8 7.4L86.1 4.2M96.8 26.6L104.1 23.6L104.1 29.2L111.2 28.1L110.5 33.7L108.4 39.5' stroke='%23EFFFFF' stroke-width='1.2'/></g></svg>");
   }
 
   .score-disc-lg {
@@ -379,8 +473,8 @@
   }
 
   /* Criterion gauges (game page, under the score disc): one row per criterion with its name,
-     a horizontal 10-segment gauge filled by --score (integer 0-10) and the white number.
-     Same charge as .score-disc: low scores drift toward line-idle with almost no halo. Empty
+     a horizontal 10-segment gauge filled by --score (0-10, a decimal lights part of the next segment) and the white number.
+     Same charge as .score-disc (colour, halo, arcs): steel and no halo for a low score. Empty
      segments are only a 2px line-idle trace, so filled and empty differ by shape too.
      The name sits above the gauge in a narrow list, beside it from 26rem (container query).
      Markup: <dl class="criteria"><div class="criterion"><dt class="label">… [weight marker]</dt>
@@ -412,32 +506,66 @@
     max-width: 22rem;
     min-height: 1.5rem;
   }
-  /* The halo sits on the gauge, the segments on ::before (the mask would cut a halo set on
-     the element that carries it) */
-  /* --power (0 to 1, registered below, 1 by default) is the charge state: only the game page's
-     scroll-driven "charge" animation moves it, so everywhere else the gauge sits at its score */
-  .criterion-gauge {
-    --charge: calc(var(--score, 0) / 10 * var(--power, 1));
+  /* Gauges and histogram channels: the segments and their halo on ::before, the arcs on
+     ::after (see the arc layers above). The segments are not masked (a mask would cut the
+     halo): the gaps of the lit part and of the track are painted in --bed, the colour of what
+     lies under the gauge (panel, or bg on the game page). Lengths use container units of the
+     gauge (cqw, cqh), so the arc layer can share them.
+     --power (0 to 1, registered below, 1 by default) is the charge state: only the scroll-driven
+     "charge" animations move it, so everywhere else the gauge sits at its score. The halo
+     follows the charged level (--gp), the colour follows the score. */
+  .criterion-gauge,
+  .stats-histogram-fill {
     --gap: 3px;
+    --bed: var(--color-panel);
+    --gp: clamp(0, (var(--score, 0) * var(--power, 1) - 3) / 7, 1);
+    --gp2: calc(var(--gp) * var(--gp));
     position: relative;
     display: block;
-    flex: 1;
-    height: 10px;
-    filter: drop-shadow(
-        0 0 3px color-mix(in srgb, var(--color-cyan) calc(var(--charge) * 80%), transparent)
-      )
-      drop-shadow(
-        0 0 calc(10px * var(--charge))
-          color-mix(in srgb, var(--color-cyan) calc(var(--charge) * 45%), transparent)
-      );
   }
-  .criterion-gauge::before {
-    /* Ends in the gap after the last lit segment: one period per point, (100% + gap) / 10 */
-    --lit: calc(var(--score, 0) * var(--power, 1) * (100% + var(--gap)) / 10 - var(--gap) / 2);
+  .criterion-gauge::before,
+  .stats-histogram-fill::before {
     content: "";
     position: absolute;
     inset: 0;
+    filter: drop-shadow(
+        0 0 calc(1px + 2px * var(--gp))
+          color-mix(in srgb, var(--color-cyan) calc(var(--gp) * 95%), transparent)
+      )
+      drop-shadow(
+        0 0 calc(2px + 12px * var(--gp))
+          color-mix(in srgb, var(--color-cyan) calc(var(--gp) * 75%), transparent)
+      )
+      drop-shadow(
+        0 0 calc(20px * var(--hot) * var(--power, 1))
+          color-mix(in srgb, var(--color-cyan) calc(var(--hot) * var(--power, 1) * 50%), transparent)
+      )
+      drop-shadow(
+        0 0 calc(4px + 28px * var(--gp2))
+          color-mix(in srgb, var(--color-blue) calc(var(--gp2) * 70%), transparent)
+      );
+  }
+  .criterion-gauge {
+    container-type: inline-size; /* cqw = the gauge's width, for both pseudo-elements */
+    flex: 1;
+    height: 10px;
+  }
+  .game-review-rows .criterion-gauge {
+    --bed: var(--color-bg); /* the game page rows sit on the page, not in a panel */
+  }
+  .criterion-gauge::before {
+    /* One period per point, (width + gap) / 10; the lit part ends in the gap after its last
+       segment, or inside the next one for a decimal score */
+    --period: calc((100cqw + var(--gap)) / 10);
+    --lit: calc(var(--score, 0) * var(--power, 1) * var(--period) - var(--gap) / 2);
     background:
+      /* The gaps of the lit part, painted in the bed colour */
+      repeating-linear-gradient(
+          to right,
+          transparent 0 calc(var(--period) - var(--gap)),
+          var(--bed) 0 var(--period)
+        )
+        left / max(0px, var(--lit)) 100% no-repeat,
       /* White-hot front at the end of the charge: it narrows as the charge completes and is
          0 wide once charged (power 1), so a static gauge never shows it */
       linear-gradient(
@@ -446,21 +574,38 @@
         var(--color-text) 0 var(--lit),
         transparent 0
       ),
-      linear-gradient(
-        to right,
-        color-mix(
-            in oklab,
-            var(--color-cyan) calc(35% + var(--score, 0) * 6.5%),
-            var(--color-line-idle)
-          )
-          var(--lit),
-        transparent 0
-      ),
-      linear-gradient(to right, transparent var(--lit), var(--color-line-idle) 0) center / 100%
-        2px no-repeat;
-    /* 10 segments: each tile is one period wide, opaque except its trailing gap */
-    mask: linear-gradient(to right, #000 calc(100% - var(--gap)), transparent 0) 0 0 /
-      calc((100% + var(--gap)) / 10) 100% repeat-x;
+      /* Overdrive core (8.5 to 10): a white line through the lit segments */
+      linear-gradient(to right, var(--core) var(--lit), transparent 0) center / 100%
+        clamp(2px, 30%, 4px) no-repeat,
+      linear-gradient(to right, var(--volt) var(--lit), transparent 0),
+      /* The unpowered track: a 2px line-idle trace cut into segments (the fill covers it) */
+      repeating-linear-gradient(
+          to right,
+          var(--color-line-idle) 0 calc(var(--period) - var(--gap)),
+          transparent 0 var(--period)
+        )
+        center / 100% 2px no-repeat;
+  }
+  /* Arcs: 9px above and under the gauge (tiles of 56 x 28, the gauge band at y 9-19), as wide
+     as the lit part, so an arc never leaves it. Under 56px lit, the tiles squeeze to the lit
+     width (preserveAspectRatio none: the arc ends stay on the gauge edges) instead of being
+     cut mid-arc. Each frame mirrors the layer around its own centre and stretches the arcs'
+     height a little. */
+  .criterion-gauge::after {
+    --arc-stretch: 1;
+    top: -9px;
+    bottom: -9px;
+    left: 0;
+    width: max(0px, calc(var(--score, 0) * var(--power, 1) * (100cqw + var(--gap)) / 10 - var(--gap) / 2));
+    background-image:
+      url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 28' preserveAspectRatio='none'><g fill='none' stroke-linejoin='bevel'><path d='M6 9L10 5L15 7L20 2L26 5L31 1L37 4L42 3L47 9M20 2L17 0M30 19L33 23L36 21L40 26L44 19' stroke='%231E90FF' stroke-opacity='.35' stroke-width='4'/><path d='M6 9L10 5L15 7L20 2L26 5L31 1L37 4L42 3L47 9M20 2L17 0M30 19L33 23L36 21L40 26L44 19' stroke='%234DF3FF' stroke-opacity='.85' stroke-width='1.8'/><path d='M6 9L10 5L15 7L20 2L26 5L31 1L37 4L42 3L47 9M20 2L17 0M30 19L33 23L36 21L40 26L44 19' stroke='%23EFFFFF' stroke-width='.8'/></g></svg>"),
+      url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 28' preserveAspectRatio='none'><g fill='none' stroke-linejoin='bevel'><path d='M8 9L12 4L16 6L19 1L24 9M14 19L18 24L23 22L28 27L33 23L39 26L46 19' stroke='%231E90FF' stroke-opacity='.35' stroke-width='4'/><path d='M8 9L12 4L16 6L19 1L24 9M14 19L18 24L23 22L28 27L33 23L39 26L46 19' stroke='%234DF3FF' stroke-opacity='.85' stroke-width='1.8'/><path d='M8 9L12 4L16 6L19 1L24 9M14 19L18 24L23 22L28 27L33 23L39 26L46 19' stroke='%23EFFFFF' stroke-width='.8'/></g></svg>"),
+      url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 28' preserveAspectRatio='none'><g fill='none' stroke-linejoin='bevel'><path d='M9 19L13 23L18 22L22 27L27 24L31 19M34 9L38 5L41 7L46 3L50 9M46 3L49 1' stroke='%231E90FF' stroke-opacity='.35' stroke-width='4'/><path d='M9 19L13 23L18 22L22 27L27 24L31 19M34 9L38 5L41 7L46 3L50 9M46 3L49 1' stroke='%234DF3FF' stroke-opacity='.85' stroke-width='1.8'/><path d='M9 19L13 23L18 22L22 27L27 24L31 19M34 9L38 5L41 7L46 3L50 9M46 3L49 1' stroke='%23EFFFFF' stroke-width='.8'/></g></svg>");
+    background-size: min(56px, 100%) 28px;
+    background-position:
+      14% 50%,
+      46% 50%,
+      78% 50%;
   }
   .criterion-score {
     flex: none;
@@ -509,7 +654,11 @@
     line-height: 1.3;
   }
 
+  /* Photos paint over the score halos and arcs (DESIGN.md "Note = tension"): a halo or an arc
+     stops at their frame and never tints them */
   .image-slot {
+    position: relative;
+    z-index: 1;
     background-color: var(--color-slot);
   }
   /* Covers (2D or 3D box, any ratio) are contained, never cropped */
@@ -854,7 +1003,12 @@
   }
 
   /* Stills: framed, contained (never cropped) on the slot colour, at full brightness (never a
-     filter on a photo) */
+     filter on a photo); over the score halos and arcs, like .image-slot (which the stats and
+     genre covers already carry) */
+  .game-still {
+    position: relative;
+    z-index: 1;
+  }
   .game-still > img {
     max-height: 32rem;
     object-fit: contain;
@@ -951,49 +1105,456 @@
     color: var(--color-text);
   }
 
-  /* Platform chart: the script reads these custom properties from the canvas, so they hold
-     literal colours (not var() chains). Bars cyan, grid on the trace colour family, ticks soft. */
-  .platform-chart {
-    position: relative;
-    width: 100%;
+  /* Stats page ("Banc de mesure"): a bench of instruments, no chart library, all HTML + CSS.
+     Readouts first: the review count in a recessed display window, the average disc, then the
+     best and lowest review (clickable panels: cover, title, platform, small disc). One column,
+     two from 40rem, four from 80rem (two narrow modules, two wide extremes); a lone extreme
+     takes both extreme slots. */
+  .stats-readouts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
   }
-  .platform-chart canvas {
+  .stats-readouts > .glow-frame {
+    display: flex;
+  }
+  .stats-readout {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+    padding: 1.25rem 1.5rem 1.5rem;
+  }
+  /* Display window: bg inside a line-dim rule, white Michroma right-aligned like a meter
+     (20:1 on bg); no imitation segments, no glow */
+  .stats-readout-value {
+    margin-top: auto;
+    padding: 0.875rem 1rem 0.75rem;
+    font-family: var(--font-display);
+    font-size: clamp(2.5rem, 3vw + 1.5rem, 3.75rem);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    text-align: right;
+    color: var(--color-text);
+    background-color: var(--color-bg);
+    border: 1px solid var(--color-line-dim);
+  }
+  .stats-readout > .score-disc {
+    margin-top: auto;
+    align-self: flex-end;
+  }
+  .stats-extreme-body {
+    display: flex;
+    flex: 1;
+    gap: 1.25rem;
+  }
+  .stats-extreme-cover {
+    flex: none;
+    align-self: flex-start;
+    width: clamp(5rem, 16vw, 6.5rem);
+    aspect-ratio: 3 / 4;
+  }
+  .stats-extreme-cover > img {
     display: block;
     width: 100%;
-    --chart-bar: #4df3ff;
-    --chart-grid: #0b2a3a;
-    --chart-text: #a9d8e6;
-    --chart-font: "Share Tech Mono", ui-monospace, monospace;
+    height: 100%;
+  }
+  .stats-extreme-text {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+  /* The small disc lands at the foot of the cover */
+  .stats-extreme-text > .score-disc {
+    margin-top: auto;
+  }
+  @media (width >= 40rem) {
+    .stats-readouts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .stats-readouts > :nth-child(3):last-child {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (width >= 80rem) {
+    .stats-readouts {
+      grid-template-columns: repeat(2, minmax(0, 0.7fr)) repeat(2, minmax(0, 1.3fr));
+    }
+    .stats-readouts > :nth-child(3):last-child {
+      grid-column: span 2;
+    }
   }
 
-  /* Table fallback of the chart: silkscreen header, hairline rows */
-  .platform-table {
+  /* Average per criterion: the criterion gauges (decimal averages light part of the next
+     segment), no side padding inside the panel; two columns of gauges from 56rem, each gauge
+     across its column */
+  .stats-criteria {
+    padding: 0;
+  }
+  .stats-criteria .criterion:first-child {
+    padding-top: 0;
+  }
+  .stats-criteria .criterion:last-child {
+    padding-bottom: 0;
+  }
+  .stats-criteria .criterion-value {
+    max-width: none;
+  }
+  @media (width >= 56rem) {
+    .stats-criteria {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 3.5rem;
+    }
+    .stats-criteria .criterion:nth-child(2) {
+      padding-top: 0;
+      border-top: 0;
+    }
+    .stats-criteria .criterion:nth-last-child(2):nth-child(odd) {
+      padding-bottom: 0;
+    }
+  }
+
+  /* Score distribution: 11 channels (0 to 10) like a segment bar graph. Each channel is a
+     column of 10 segments lit bottom-up by --share (0-100, of the busiest channel; a share
+     between two segments lights part of the next), its brightness and halo set by the
+     channel's score (--score on the fill), as on the gauges. Above the lit part, the unpowered
+     trace: a 2px line-idle line. All channels sit on one 1px line-idle baseline (the labels'
+     top rule, continuous because the columns have no gap) with a 5px pad at each foot, the
+     score silkscreened below and the count above. A non-empty channel lights at least half a
+     segment. --power (registered, 1 by default) only moves with the scroll-driven charge. */
+  .stats-histogram {
+    --track: clamp(8rem, 30vw, 13rem);
+    display: grid;
+    grid-template-columns: repeat(11, minmax(0, 1fr));
+  }
+  .stats-histogram-bar {
+    container-type: inline-size; /* cqw = the channel's slot, for the arcs' reach (below) */
+    display: grid;
+    grid-template-rows: auto var(--track) auto;
+    justify-items: center;
+    min-width: 0;
+  }
+  .stats-histogram-count {
+    padding-bottom: 0.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1;
+    color: var(--color-text);
+  }
+  /* Colour, halo and arcs come from the shared score charge (see .score-disc) */
+  .stats-histogram-fill {
+    --level: max(var(--share, 0), 5);
+    --pin: var(--volt);
+    /* The arcs' reach: half the space between this column and the next, 10px at most (2px
+       when the columns are 4px apart). Resolved here, against the bar's width (cqw: the fill
+       cannot query itself), and registered as a length (see @property below) so its
+       ::after inherits a px value instead of re-resolving cqw against the fill. */
+    --arc-out: min(10px, max(0px, (100cqw - min(100cqw - 4px, 3rem)) / 2));
+    container-type: size; /* cqh = the channel's height, for both pseudo-elements */
+    width: min(100% - 4px, 3rem);
+    height: 100%;
+  }
+  /* Same paint as the gauges, bottom-up, on a layer 3px taller than the channel so it also
+     carries the channel's pin: a 5px pad centred on the baseline, lit with the channel's
+     charge. Every other layer sits 3px up (the channel's own bottom). */
+  .stats-histogram-fill::before {
+    /* One period per segment, (height + gap) / 10; the lit part ends in the gap after its
+       last segment, or inside the next one */
+    --period: calc((100cqh + var(--gap)) / 10);
+    --lit: calc(var(--level) * var(--power, 1) * var(--period) / 10 - var(--gap) / 2);
+    inset: 0 0 -3px;
+    background:
+      linear-gradient(var(--pin) 0 0) center bottom / 5px 5px no-repeat,
+      /* The gaps of the lit part, painted in the bed colour */
+      repeating-linear-gradient(
+          to top,
+          transparent 0 calc(var(--period) - var(--gap)),
+          var(--bed) 0 var(--period)
+        )
+        left bottom 3px / 100% max(0px, var(--lit)) no-repeat,
+      /* Overdrive core (8.5 to 10): a thin vertical white filament */
+      linear-gradient(to top, var(--core) var(--lit), transparent 0) center bottom 3px /
+        clamp(2px, 12%, 4px) 100cqh no-repeat,
+      linear-gradient(to top, var(--volt) var(--lit), transparent 0) left bottom 3px / 100%
+        100cqh no-repeat,
+      /* The unpowered track: a 2px line-idle trace cut into segments (the fill covers it) */
+      repeating-linear-gradient(
+          to top,
+          var(--color-line-idle) 0 calc(var(--period) - var(--gap)),
+          transparent 0 var(--period)
+        )
+        center bottom 3px / 2px 100cqh no-repeat;
+  }
+  /* Arcs: two discharges out of the column's flanks, reaching --arc-out (never past the
+     midpoint to the next column, so they never paint over its segments), on a layer as tall
+     as the lit part: an arc never leaves it (an image taller than the lit part is cut). Each
+     frame mirrors the layer around its own centre. */
+  .stats-histogram-fill::after {
+    left: calc(-1 * var(--arc-out));
+    right: calc(-1 * var(--arc-out));
+    bottom: 0;
+    height: max(
+      0px,
+      calc(var(--level) * var(--power, 1) * (100cqh + var(--gap)) / 100 - var(--gap) / 2)
+    );
+    background-image:
+      url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 40' preserveAspectRatio='none'><g fill='none' stroke-linejoin='bevel'><path d='M10 4L6 8L8 12L3 16L6 21L1 26L5 30L10 36' stroke='%231E90FF' stroke-opacity='.35' stroke-width='4'/><path d='M10 4L6 8L8 12L3 16L6 21L1 26L5 30L10 36' stroke='%234DF3FF' stroke-opacity='.85' stroke-width='1.8'/><path d='M10 4L6 8L8 12L3 16L6 21L1 26L5 30L10 36' stroke='%23EFFFFF' stroke-width='.8'/></g></svg>"),
+      url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 40' preserveAspectRatio='none'><g fill='none' stroke-linejoin='bevel'><path d='M0 4L4 8L2 12L7 16L4 21L9 26L5 30L0 36' stroke='%231E90FF' stroke-opacity='.35' stroke-width='4'/><path d='M0 4L4 8L2 12L7 16L4 21L9 26L5 30L0 36' stroke='%234DF3FF' stroke-opacity='.85' stroke-width='1.8'/><path d='M0 4L4 8L2 12L7 16L4 21L9 26L5 30L0 36' stroke='%23EFFFFF' stroke-width='.8'/></g></svg>");
+    background-size: var(--arc-out) 40px;
+    background-position:
+      left 0 top 20%,
+      right 0 top 65%;
+  }
+  .stats-histogram-score {
+    justify-self: stretch;
+    padding-top: 0.625rem;
+    text-align: center;
+    text-indent: 0.08em; /* balances the trailing letter-spacing */
+    color: var(--color-text-soft);
+    border-top: 1px solid var(--color-line-idle);
+  }
+  .stats-histogram-empty .stats-histogram-fill {
+    --level: 0;
+    --pin: var(--color-line-idle);
+  }
+  .stats-histogram-empty .stats-histogram-fill::before {
+    filter: none;
+  }
+  .stats-histogram-empty .stats-histogram-count,
+  .stats-histogram-empty .stats-histogram-score {
+    color: var(--color-muted);
+  }
+
+  /* Average per platform: a real table read as a row of gauges, no grid lines. Header labels
+     on a line-idle rule, rows split by line-dim; the platform name in silkscreen mono, then a
+     criterion gauge across the remaining width, then the review count, right-aligned. The
+     .criterion-value cell stays a table cell; its flex row lives on .stats-platform-meter. */
+  .stats-platforms {
     width: 100%;
-    min-width: 20rem;
     border-collapse: collapse;
     text-align: left;
   }
-  .platform-table caption {
-    padding-bottom: 0.75rem;
-    text-align: left;
+  .stats-platforms th,
+  .stats-platforms td {
+    padding: 1rem 1.25rem 1rem 0;
+    vertical-align: middle;
   }
-  .platform-table th,
-  .platform-table td {
-    padding: 0.75rem 1rem 0.75rem 0;
-    border-bottom: 1px solid var(--color-line-dim);
+  .stats-platforms thead th {
+    padding-top: 0;
+    padding-bottom: 0.75rem;
+    font-weight: 400;
+    border-bottom: 1px solid var(--color-line-idle);
+  }
+  .stats-platforms tbody tr + tr > * {
+    border-top: 1px solid var(--color-line-dim);
+  }
+  .stats-platforms tbody tr:last-child > * {
+    padding-bottom: 0;
+  }
+  .stats-platforms tbody th {
+    width: 28%;
+    font-family: var(--font-mono);
+    font-size: clamp(0.75rem, 0.5vw + 0.6rem, 0.875rem);
+    font-weight: 400;
+    line-height: 1.3;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    overflow-wrap: break-word;
+    color: var(--color-text);
+  }
+  .stats-platforms td.criterion-value {
+    display: table-cell;
+    max-width: none;
+  }
+  .stats-platform-meter {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+  .stats-platforms th:last-child,
+  .stats-platforms td:last-child {
+    width: 1%;
+    padding-right: 0;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .stats-platforms td.label {
+    font-size: 0.875rem;
     color: var(--color-text-soft);
   }
-  .platform-table thead th {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    font-weight: 400;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--color-muted);
+
+  /* Genres: one clickable card per genre, same grid as the home page. On the left, the genre's
+     pictogram (templates/tags/_genre_icon.html) soldered on the board; name, count and gauge on
+     the right. */
+  .genre-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
   }
-  .platform-table tbody th {
-    font-weight: 600;
+  .genre-grid > li {
+    display: flex;
+  }
+  .genre-card {
+    display: grid;
+    flex: 1;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 1.25rem;
+    min-width: 0;
+    padding: 1.25rem 1.5rem 1.5rem 1.25rem;
+  }
+
+  /* Genre pictogram: neon line art on a small chip footprint (slot package, pin 1 corner cut,
+     three line-idle pins a side). Strokes keep their pixel width at any size (2px drawing,
+     1.5px footprint), square caps and mitre joins. Idle, the drawing is undervolted (cyan with
+     30% line-idle, #3ECBDC, 9.5:1 on slot) with no halo; hovering or focusing the card powers
+     it: full cyan (13.8:1 on slot), cyan package and pins, near and mid glow (line art, not a
+     photo). Colour only, nothing moves. */
+  .genre-icon {
+    display: block;
+    width: 4.5rem;
+    height: 4.5rem;
+    overflow: visible;
+    transition: filter 150ms linear;
+  }
+  .genre-icon path,
+  .genre-icon rect {
+    vector-effect: non-scaling-stroke;
+    stroke-linecap: square;
+    stroke-linejoin: miter;
+    transition: stroke 150ms linear, fill 150ms linear;
+  }
+  .genre-icon-pins {
+    fill: none;
+    stroke: var(--color-line-idle);
+    stroke-width: 1.5;
+  }
+  .genre-icon-package {
+    fill: var(--color-slot);
+    stroke: var(--color-line-idle);
+    stroke-width: 1.5;
+  }
+  .genre-icon-glyph {
+    --glyph: color-mix(in srgb, var(--color-cyan) 70%, var(--color-line-idle));
+  }
+  .genre-icon-glyph path,
+  .genre-icon-glyph rect {
+    fill: none;
+    stroke: var(--glyph);
+    stroke-width: 2;
+  }
+  /* A filled square (the player, the reticle centre, the pin 1 dot): no stroke */
+  .genre-icon-glyph .genre-icon-dot {
+    fill: var(--glyph);
+    stroke: none;
+  }
+  /* One small dim surface at most (the compass's north half) */
+  .genre-icon-glyph .genre-icon-fill {
+    fill: var(--glyph);
+    fill-opacity: 0.2;
+    stroke: none;
+  }
+  /* Slider knobs hide the track behind them */
+  .genre-icon-glyph .genre-icon-knob {
+    fill: var(--color-slot);
+  }
+  .genre-card:hover .genre-icon,
+  .genre-card:focus-visible .genre-icon {
+    filter: drop-shadow(var(--glow-near)) drop-shadow(var(--glow-mid));
+  }
+  .genre-card:hover .genre-icon-glyph,
+  .genre-card:focus-visible .genre-icon-glyph {
+    --glyph: var(--color-cyan);
+  }
+  .genre-card:hover .genre-icon-pins,
+  .genre-card:hover .genre-icon-package,
+  .genre-card:focus-visible .genre-icon-pins,
+  .genre-card:focus-visible .genre-icon-package {
+    stroke: var(--color-cyan);
+  }
+  .genre-card-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.375rem 1.25rem;
+    padding-inline: 0.25rem;
+  }
+  .genre-card-name {
+    flex-basis: 100%;
+    font-family: var(--font-display);
+    font-size: 1rem;
+    line-height: 1.3;
+    overflow-wrap: break-word;
     color: var(--color-text);
+    transition: color 150ms linear;
+  }
+  .genre-card:hover .genre-card-name,
+  .genre-card:focus-visible .genre-card-name {
+    color: var(--color-cyan);
+  }
+  .genre-card-score {
+    color: var(--color-text-soft);
+  }
+  /* Decorative gauge of the genre's average (the label says it): 8px, across the card */
+  .genre-card-gauge {
+    flex: 0 0 100%;
+    height: 8px;
+    margin-top: 0.375rem;
+  }
+  @media (width >= 48rem) {
+    .genre-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (width >= 64rem) {
+    .genre-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  /* Genre page, games not tested yet: compact tiles, 12px cut corners, a small contained
+     cover, the title in small Michroma (cyan on hover or focus) and the platform label */
+  .genre-untested {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+    gap: 1rem;
+  }
+  .genre-untested > li {
+    display: flex;
+  }
+  .genre-untested-item {
+    --cut: 12px;
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
+    padding: 0.75rem 1.25rem 0.75rem 0.75rem;
+  }
+  .genre-untested-cover {
+    display: block;
+    flex: none;
+    width: 3.5rem;
+    aspect-ratio: 3 / 4;
+  }
+  .genre-untested-cover > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .genre-untested-title {
+    font-family: var(--font-display);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    overflow-wrap: break-word;
+    color: var(--color-text);
+    transition: color 150ms linear;
+  }
+  .genre-untested-item:hover .genre-untested-title,
+  .genre-untested-item:focus-visible .genre-untested-title {
+    color: var(--color-cyan);
   }
 
   /* Filter form: square fields on the bg, trace-coloured outline (3.5:1 on panel), cyan
@@ -1371,6 +1932,14 @@
   initial-value: 1;
 }
 
+/* Reach of a histogram channel's arcs, computed on the fill (see .stats-histogram-fill).
+   Registered so it computes to px there and is inherited as px by the fill's ::after. */
+@property --arc-out {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 /* Charge: game page criterion gauges fill from 0 to their score while the criterion scrolls
    into view, tied to the scroll position (never to time, so no flash). Longhands only: a
    browser that does not know animation-timeline must not see a timed animation. Unsupported
@@ -1388,6 +1957,18 @@
     .game-review-rows .criteria {
       view-timeline: --criterion block;
     }
+    /* Stats page: the histogram channels charge together as the histogram scrolls in */
+    .stats-histogram {
+      view-timeline: --histogram block;
+    }
+    .stats-histogram-fill {
+      animation-name: gauge-charge;
+      animation-duration: auto;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: --histogram;
+      animation-range: entry 10% entry 100%;
+    }
     .game-review-rows .criterion-gauge {
       animation-name: gauge-charge;
       animation-duration: auto;
@@ -1397,6 +1978,222 @@
       animation-range: entry 10% entry 100%;
     }
   }
+}
+
+/* Score arcs (DESIGN.md motion `arcs`). 16 frames per cycle, held with step-end (no tween):
+   each frame shows the arc layer in another shape (transform) and lights it only if the
+   score's density --arc-n beats the frame's rank (opacity; ranks below, a permutation of
+   0.05..0.97 so the lit frames of a mid score are spread over the cycle). The cycle lasts
+   2.4s - 0.08s x score: 6.7 frames a second at 0, 10 at 10.
+   Cost model: transform and opacity only, on layers that are fixed images with their glow
+   drawn in (no filter), so the browser composites them; the filtered halo layer never
+   changes. While a game page gauge or the histogram charges on scroll, the arc layer's size
+   follows --power and is repainted on each scroll step, like the gauge itself.
+   WCAG 2.3.1 budget (DESIGN.md "Arcs et éclats", counted at the 18px root): thin lines, at
+   most ~800px² per gauge (px tiles), ~1,050px² per large disc (6rem = 108px, at the 1.04
+   scale; rem-sized, so it grows with text zoom) and ~440px² per small disc per frame; the
+   worst 341x256 field (5 criteria rows) is ~5,400px², a quarter of the 21,824px²
+   general-flash area. */
+
+/* Disc: rotate the cluster within the lit part (--arc-sweep x K), mirror every other frame
+   (the mirrored cluster spans -60..0deg, so it turns 60deg more), and swell it a little */
+@keyframes volt-arcs-ring {
+  0% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.92) * 100, 1));
+    transform: rotate(calc(var(--arc-sweep) * 0.15)) scale(1);
+  }
+  6.25% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.35) * 100, 1));
+    transform: rotate(calc(var(--arc-sweep) * 0.7 + 60deg)) scale(-1.03, 1.03);
+  }
+  12.5% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.78) * 100, 1));
+    transform: rotate(calc(var(--arc-sweep) * 0.4)) scale(0.98);
+  }
+  18.75% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.55) * 100, 1));
+    transform: rotate(calc(var(--arc-sweep) * 0.95 + 60deg)) scale(-1, 1);
+  }
+  25% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.12) * 100, 1));
+    transform: rotate(calc(var(--arc-sweep) * 0.05)) scale(1.04);
+  }
+  31.25% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.66) * 100, 1));
+    transform: rotate(calc(var(--arc-sweep) * 0.55 + 60deg)) scale(-0.97, 0.97);
+  }
+  37.5% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.88) * 100, 1));
+    transform: rotate(calc(var(--arc-sweep) * 0.85)) scale(1.02);
+  }
+  43.75% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.45) * 100, 1));
+    transform: rotate(calc(var(--arc-sweep) * 0.25 + 60deg)) scale(-1, 1);
+  }
+  50% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.25) * 100, 1));
+    transform: rotate(calc(var(--arc-sweep) * 0.62)) scale(1.03);
+  }
+  56.25% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.97) * 100, 1));
+    transform: rotate(calc(var(--arc-sweep) * 0.1 + 60deg)) scale(-0.98, 0.98);
+  }
+  62.5% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.6) * 100, 1));
+    transform: rotate(calc(var(--arc-sweep) * 0.9)) scale(1);
+  }
+  68.75% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.05) * 100, 1));
+    transform: rotate(calc(var(--arc-sweep) * 0.35 + 60deg)) scale(-1.04, 1.04);
+  }
+  75% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.72) * 100, 1));
+    transform: rotate(calc(var(--arc-sweep) * 0.78)) scale(0.97);
+  }
+  81.25% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.4) * 100, 1));
+    transform: rotate(calc(var(--arc-sweep) * 0.48 + 60deg)) scale(-1.02, 1.02);
+  }
+  87.5% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.83) * 100, 1));
+    transform: rotate(0deg) scale(1);
+  }
+  93.75%,
+  100% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.5) * 100, 1));
+    transform: rotate(calc(var(--arc-sweep) * 0.68 + 60deg)) scale(-1.03, 1.03);
+  }
+}
+
+/* Gauges and channels: mirror the layer around its own centre (it spans the lit part only, so
+   the arcs stay in it) and, on gauges (--arc-stretch: 1), stretch the arcs' height by
+   0.85-1.15. Same ranks as the disc. */
+@keyframes volt-arcs-line {
+  0% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.92) * 100, 1));
+    transform: scale(1, 1);
+  }
+  6.25% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.35) * 100, 1));
+    transform: scale(-1, calc(1 + 0.15 * var(--arc-stretch, 0)));
+  }
+  12.5% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.78) * 100, 1));
+    transform: scale(1, calc(-1 + 0.15 * var(--arc-stretch, 0)));
+  }
+  18.75% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.55) * 100, 1));
+    transform: scale(-1, calc(-1 - 0.1 * var(--arc-stretch, 0)));
+  }
+  25% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.12) * 100, 1));
+    transform: scale(1, calc(1 + 0.15 * var(--arc-stretch, 0)));
+  }
+  31.25% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.66) * 100, 1));
+    transform: scale(-1, calc(-1 + 0.15 * var(--arc-stretch, 0)));
+  }
+  37.5% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.88) * 100, 1));
+    transform: scale(1, calc(-1 - 0.15 * var(--arc-stretch, 0)));
+  }
+  43.75% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.45) * 100, 1));
+    transform: scale(-1, calc(1 - 0.1 * var(--arc-stretch, 0)));
+  }
+  50% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.25) * 100, 1));
+    transform: scale(1, calc(-1 - 0.15 * var(--arc-stretch, 0)));
+  }
+  56.25% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.97) * 100, 1));
+    transform: scale(-1, 1);
+  }
+  62.5% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.6) * 100, 1));
+    transform: scale(1, calc(1 - 0.15 * var(--arc-stretch, 0)));
+  }
+  68.75% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.05) * 100, 1));
+    transform: scale(-1, calc(-1 - 0.15 * var(--arc-stretch, 0)));
+  }
+  75% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.72) * 100, 1));
+    transform: scale(1, -1);
+  }
+  81.25% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.4) * 100, 1));
+    transform: scale(-1, calc(1 + 0.1 * var(--arc-stretch, 0)));
+  }
+  87.5% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.83) * 100, 1));
+    transform: scale(1, calc(1 - 0.1 * var(--arc-stretch, 0)));
+  }
+  93.75%,
+  100% {
+    opacity: calc(var(--arc-a) * clamp(0, (var(--arc-n) - 0.5) * 100, 1));
+    transform: scale(-1, calc(-1 - 0.15 * var(--arc-stretch, 0)));
+  }
+}
+
+/* Desync: neighbours in a list never crackle in step. The phase already follows the score;
+   the position in a list (cards, criteria rows, histogram channels, table rows) adds up to
+   three more shifts, so equal scores side by side still differ. */
+:where(li, tr, .criterion, .game-review-row):nth-child(2n) {
+  --arc-s2: -0.53s;
+}
+:where(li, tr, .criterion, .game-review-row):nth-child(3n) {
+  --arc-s3: -0.31s;
+}
+:where(li, tr, .criterion, .game-review-row):nth-child(5n) {
+  --arc-s5: -0.71s;
+}
+
+/* Every score display crackles. Longhands with step-end: each keyframe holds until the next.
+   The disc's second layer runs half a cycle behind the first. Under reduced motion none of
+   this applies (and the global rule below kills animations), nor with effects off (see the
+   switch below): the arcs stay frozen on their first shape at --arc-still. */
+@media (prefers-reduced-motion: no-preference) {
+  .score-disc::before,
+  .score-disc::after {
+    animation-name: volt-arcs-ring;
+  }
+  .criterion-gauge::after,
+  .stats-histogram-fill::after {
+    animation-name: volt-arcs-line;
+  }
+  .score-disc::before,
+  .score-disc::after,
+  .criterion-gauge::after,
+  .stats-histogram-fill::after {
+    animation-duration: var(--arc-time);
+    animation-timing-function: step-end;
+    animation-delay: var(--arc-delay);
+    animation-iteration-count: infinite;
+  }
+  .score-disc::before {
+    animation-delay: calc(var(--arc-delay) - var(--arc-time) / 2);
+  }
+  .stats-histogram-empty .stats-histogram-fill::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* Effects switch (WCAG 2.2.2, DESIGN.md "Mouvement qui dure"): the ambient animations that
+   start on their own and run past 5s stop under :root[data-effects="off"], as under reduced
+   motion: the title's hum, the chip halo's breathe, the scene's trace pulses (parked near the
+   chip) and every score's arcs (frozen on their first shape at --arc-still). The script and
+   the button that set the attribute are still to come; scroll-driven charges (tied to the
+   scroll, not to time) and the one-shot ignition (1.2s) are not affected. */
+:root[data-effects="off"] .glow-title,
+:root[data-effects="off"] .chip-title::after,
+:root[data-effects="off"] .trace-pulse,
+:root[data-effects="off"] .score-disc::before,
+:root[data-effects="off"] .score-disc::after,
+:root[data-effects="off"] .criterion-gauge::after,
+:root[data-effects="off"] .stats-histogram-fill::after {
+  animation: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

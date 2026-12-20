@@ -143,11 +143,38 @@ msgstr "Average score by platform"
 msgid "Note moyenne"
 msgstr "Average score"
 
-msgid "%(score)s sur 10"
-msgstr "%(score)s out of 10"
-
 msgid "Pas encore de review à mesurer."
 msgstr "No review to measure yet."
+
+msgid "Banc de mesure"
+msgstr "Test bench readings"
+
+msgid "Chiffres clés"
+msgstr "Key figures"
+
+msgid "Meilleure note"
+msgstr "Highest score"
+
+msgid "Note la plus basse"
+msgstr "Lowest score"
+
+msgid "Moyenne par critère"
+msgstr "Average by criterion"
+
+msgid "Jamais noté"
+msgstr "Never scored"
+
+msgid "Répartition des notes"
+msgstr "Score distribution"
+
+msgid "Jeux testés"
+msgstr "Tested games"
+
+msgid "Pas encore testés"
+msgstr "Not tested yet"
+
+msgid "Pas encore testé"
+msgstr "Not tested yet"
 
 msgid "Tous les genres"
 msgstr "All genres"
@@ -209,6 +236,9 @@ msgstr "games/<int:game_id>/"
 msgid "plateformes/"
 msgstr "platforms/"
 
+msgid "resume/"
+msgstr "summary/"
+
 msgid "formulaire/"
 msgstr "form/"
 
@@ -222,7 +252,7 @@ msgid_plural "%(count)s jeux"
 msgstr[0] "%(count)s game"
 msgstr[1] "%(count)s games"
 
-msgid "Graphique en barres : note moyenne sur 10 pour %(count)s plateforme. La valeur est détaillée dans le tableau ci-dessous."
-msgid_plural "Graphique en barres : note moyenne sur 10 pour chacune des %(count)s plateformes. Les valeurs sont détaillées dans le tableau ci-dessous."
-msgstr[0] "Bar chart: average score out of 10 for %(count)s platform. The value is listed in the table below."
-msgstr[1] "Bar chart: average score out of 10 for each of the %(count)s platforms. The values are listed in the table below."
+msgid "%(count)s review notée %(score)s"
+msgid_plural "%(count)s reviews notées %(score)s"
+msgstr[0] "%(count)s review scored %(score)s"
+msgstr[1] "%(count)s reviews scored %(score)s"

@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% load i18n l10n %}
+
+{% block title %}{% translate "Stats" %} · Undervolt Review{% endblock %}
+
+{% block content %}
+<article class="stats-page">
+  <h1 class="bus-heading page-title mb-12">{% translate "Banc de mesure" %}</h1>
+
+  {% if stats.summary.review_count %}
+    {# 1. Key figures: review count, average score, best and worst game #}
+    <section aria-labelledby="stats-chiffres" class="mb-20">
+      <h2 id="stats-chiffres" class="sr-only">{% translate "Chiffres clés" %}</h2>
+      <div class="stats-readouts">
+        <div class="stats-readout panel panel-still">
+          <p class="label">{% translate "Reviews" %}</p>
+          <p class="stats-readout-value">{{ stats.summary.review_count }}</p>
+        </div>
+        <div class="stats-readout panel panel-still">
+          <p class="label">{% translate "Note moyenne" %}</p>
+          <div class="score-disc score-disc-lg" style="--score: {{ stats.summary.average_score|unlocalize }}" role="img" aria-label="{% blocktranslate trimmed with score=stats.summary.average_score|floatformat:1 %}Note : {{ score }} sur 10{% endblocktranslate %}"><span class="score-ring"></span>{{ stats.summary.average_score|floatformat:1 }}</div>
+        </div>
+        {% if stats.best %}
+          {% translate "Meilleure note" as best_heading %}
+          {% include "stats/_extreme.html" with card=stats.best heading=best_heading %}
+        {% endif %}
+        {% if stats.worst %}
+          {% translate "Note la plus basse" as worst_heading %}
+          {% include "stats/_extreme.html" with card=stats.worst heading=worst_heading %}
+        {% endif %}
+      </div>
+    </section>
+
+    {# 2. Average per criterion, with the game page gauges #}
+    <section aria-labelledby="stats-criteres" class="mb-20">
+      <h2 id="stats-criteres" class="bus-heading mb-8 text-2xl leading-snug">{% translate "Moyenne par critère" %}</h2>
+      <div class="panel panel-still p-6 sm:p-8">
+        <dl class="criteria stats-criteria">
+          {% for criterion in stats.criteria %}
+            <div class="criterion">
+              <dt class="label">{{ criterion.name }}{% if criterion.weight > 1 %} <span class="criterion-weight" aria-hidden="true">×{{ criterion.weight }}</span><span class="sr-only">{% blocktranslate trimmed with weight=criterion.weight %}, coefficient {{ weight }}{% endblocktranslate %}</span>{% endif %}</dt>
+              {% if criterion.average is not None %}
+                <dd class="criterion-value"><span class="criterion-gauge" style="--score: {{ criterion.average|unlocalize }}" aria-hidden="true"></span><span class="criterion-score">{{ criterion.average|floatformat:1 }}<span class="sr-only">{% translate " sur 10" %}</span></span></dd>
+              {% else %}
+                <dd class="criterion-value criterion-na">{% translate "Jamais noté" %}</dd>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </dl>
+      </div>
+    </section>
+
+    {# 3. Score distribution, one column per whole point; the list stays readable without CSS #}
+    <section aria-labelledby="stats-repartition" class="mb-20">
+      <h2 id="stats-repartition" class="bus-heading mb-8 text-2xl leading-snug">{% translate "Répartition des notes" %}</h2>
+      <div class="panel panel-still p-4 sm:p-8">
+        <ol class="stats-histogram" role="list">
+          {% for bucket in stats.distribution %}
+            <li class="stats-histogram-bar{% if not bucket.count %} stats-histogram-empty{% endif %}" style="--share: {% widthratio bucket.count stats.distribution_peak 100 %}">
+              <span class="stats-histogram-count" aria-hidden="true">{{ bucket.count }}</span>
+              <span class="stats-histogram-fill" style="--score: {{ bucket.score }}" aria-hidden="true"></span>
+              <span class="stats-histogram-score label" aria-hidden="true">{{ bucket.score }}</span>
+              <span class="sr-only">{% blocktranslate trimmed count count=bucket.count with score=bucket.score %}{{ count }} review notée {{ score }}{% plural %}{{ count }} reviews notées {{ score }}{% endblocktranslate %}</span>
+            </li>
+          {% endfor %}
+        </ol>
+      </div>
+    </section>
+
+    {# 4. Platforms: a gauge per platform, best first #}
+    <section aria-labelledby="stats-plateformes">
+      <h2 id="stats-plateformes" class="bus-heading mb-8 text-2xl leading-snug">{% translate "Note moyenne par plateforme" %}</h2>
+      <div class="panel panel-still p-6 sm:p-8">
+        <table class="stats-platforms">
+          <caption class="sr-only">{% translate "Note moyenne par plateforme" %}</caption>
+          <thead>
+            <tr>
+              <th scope="col" class="label">{% translate "Plateforme" %}</th>
+              <th scope="col" class="label">{% translate "Note moyenne" %}</th>
+              <th scope="col" class="label">{% translate "Reviews" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in stats.platforms %}
+              <tr>
+                <th scope="row">{{ item.platform }}</th>
+                <td class="criterion-value"><span class="stats-platform-meter"><span class="criterion-gauge" style="--score: {{ item.average_score|unlocalize }}" aria-hidden="true"></span><span class="criterion-score">{{ item.average_score|floatformat:1 }}<span class="sr-only">{% translate " sur 10" %}</span></span></span></td>
+                <td class="label">{{ item.review_count }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% else %}
+    <div class="glow-frame">
+      <div class="panel p-8">
+        <p class="text-text-soft">{% translate "Pas encore de review à mesurer." %}</p>
+      </div>
+    </div>
+  {% endif %}
+</article>
+{% endblock %}

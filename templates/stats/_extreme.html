@@ -1,0 +1,18 @@
+{% load i18n l10n %}{# Best or worst review on the stats page: a clickable readout with its cover #}
+<div class="glow-frame">
+  <article class="stats-readout stats-extreme panel">
+    <p class="label">{{ heading }}</p>
+    <div class="stats-extreme-body">
+      <div class="image-slot stats-extreme-cover">
+        {% if card.box_3d_url or card.image_url %}
+          <img src="{% firstof card.box_3d_url card.image_url %}" alt="{% blocktranslate trimmed with title=card.game_title %}Jaquette de {{ title }}{% endblocktranslate %}" loading="lazy">
+        {% endif %}
+      </div>
+      <div class="stats-extreme-text flex flex-col gap-2">
+        <h3 class="text-[17px] leading-snug"><a href="{% url 'reviews:game' card.game_id %}" class="title-link">{{ card.game_title }}</a></h3>
+        <span class="label">{{ card.platform }}</span>
+        <div class="score-disc" style="--score: {{ card.score|unlocalize }}" role="img" aria-label="{% blocktranslate trimmed with score=card.score|floatformat:"-1" %}Note : {{ score }} sur 10{% endblocktranslate %}"><span class="score-ring"></span>{{ card.score|floatformat:"-1" }}</div>
+      </div>
+    </div>
+  </article>
+</div>

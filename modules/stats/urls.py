@@ -6,6 +6,7 @@ from modules.stats import views
 app_name = "stats"
 
 urlpatterns = [
-    path("", views.summary, name="summary"),
+    path("", views.index, name="index"),
+    path(_("resume/"), views.summary, name="summary"),
     path(_("plateformes/"), views.platforms, name="platforms"),
 ]

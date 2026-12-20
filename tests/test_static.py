@@ -14,9 +14,13 @@ def test_collectstatic_with_production_storage(tmp_path: Path) -> None:
     with override_settings(STATIC_ROOT=tmp_path, STORAGES=PRODUCTION_STORAGES):
         call_command("collectstatic", interactive=False, verbosity=0)
 
-    hashed = list(tmp_path.rglob("chart.umd.min.*.js"))
-    assert hashed, "the hashed Chart.js bundle was not collected"
+    hashed = list(tmp_path.rglob("game-video.*.js"))
+    assert hashed, "the hashed game video script was not collected"
+    assert list(tmp_path.rglob("logo.*.png")), "the hashed logo was not collected"
     assert (tmp_path / "staticfiles.json").exists()
+    # Chart.js was removed with the platforms chart: nothing of it may be collected again.
+    assert list(tmp_path.rglob("chart.umd*")) == []
+    assert list(tmp_path.rglob("platform_chart*")) == []
 
 
 def test_collectstatic_fails_on_missing_source_map(tmp_path: Path) -> None:
