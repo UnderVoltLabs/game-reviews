@@ -53,6 +53,14 @@ def list_tags() -> list[TagSummary]:
     return sorted(summaries, key=lambda t: t.name.casefold())
 
 
+def game_ids_by_tag() -> dict[str, list[int]]:
+    """Return each tag slug mapped to the ids of its games, in one query."""
+    result: dict[str, list[int]] = defaultdict(list)
+    for slug, game_id in Tag.games.through.objects.values_list("tag__slug", "game_id"):
+        result[slug].append(game_id)
+    return dict(result)
+
+
 def tag_detail(*, slug: str) -> TagDetail:
     """Return a tag with its games ordered by title, or raise TagNotFoundError."""
     tag = _get_tag(slug)
