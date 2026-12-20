@@ -19,3 +19,6 @@ static/css/tailwind.css
 
 # Claude Code: personal settings
 .claude/settings.local.json
+
+# Data exported to move to production (deploy/README.md): database dump and media
+/export/
