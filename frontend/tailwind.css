@@ -229,6 +229,81 @@
     color: var(--color-muted);
   }
 
+  /* Effects switch (footer of every page, DESIGN.md "Interrupteur d'effets"): a toggle button
+     read as a jumper on a 3-pin header, cousin of the language switcher. Solid panel housing in
+     a 1px line-idle frame, 2.5rem (45px) tall; the decorative jumper, the fixed name (muted,
+     5.6:1 on panel; cyan on hover), then the state word in a cell of its own behind a line-idle
+     rule, as wide as the longest word so the button never resizes.
+     On (aria-pressed="true"): the cap covers pins 1-2, cyan frame and pins (15:1 on panel) with
+     the near glow, state word cyan. Paused: the cap covers pins 2-3, steel (4.3:1 on panel), no
+     glow, state word muted. The state reads by position and word, never by colour alone.
+     Focus: the global ring. No transition: the state changes at once. Comes after .label so
+     its colour wins; hidden (preflight's [hidden] rule wins) until effects.js shows it. */
+  .effects-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    max-width: 100%;
+    min-height: 2.5rem;
+    padding-left: 0.75rem;
+    text-align: left;
+    color: var(--color-muted);
+    background-color: var(--color-panel);
+    border: 1px solid var(--color-line-idle);
+    cursor: pointer;
+  }
+  .effects-switch:hover {
+    color: var(--color-cyan);
+  }
+  /* Three 5px pins at a 9px pitch (x 3, 12, 21), the cap (::before) over two of them */
+  .effects-switch-jumper {
+    --cap: var(--color-cyan);
+    position: relative;
+    flex: none;
+    width: 29px;
+    height: 13px;
+    background:
+      linear-gradient(var(--color-line-idle) 0 0) 3px 4px / 5px 5px no-repeat,
+      linear-gradient(var(--color-line-idle) 0 0) 12px 4px / 5px 5px no-repeat,
+      linear-gradient(var(--color-line-idle) 0 0) 21px 4px / 5px 5px no-repeat;
+  }
+  /* Cap: a 1px frame that takes the two pins under it to its colour (positions from its
+     border box, so they land on the pins below) */
+  .effects-switch-jumper::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 20px;
+    height: 13px;
+    border: 1px solid var(--cap);
+    background:
+      linear-gradient(var(--cap) 0 0) 3px 4px / 5px 5px no-repeat border-box,
+      linear-gradient(var(--cap) 0 0) 12px 4px / 5px 5px no-repeat border-box;
+    filter: drop-shadow(var(--glow-near));
+  }
+  .effects-switch[aria-pressed="false"] .effects-switch-jumper {
+    --cap: var(--color-steel);
+  }
+  .effects-switch[aria-pressed="false"] .effects-switch-jumper::before {
+    left: 9px;
+    filter: none;
+  }
+  .effects-switch-state {
+    display: flex;
+    flex: none;
+    align-self: stretch;
+    align-items: center;
+    min-width: calc(8 * (1ch + 0.08em) + 1.75rem + 1px); /* "en pause" */
+    padding: 0 0.875rem;
+    white-space: nowrap;
+    color: var(--color-cyan);
+    border-left: 1px solid var(--color-line-idle);
+  }
+  .effects-switch[aria-pressed="false"] .effects-switch-state {
+    color: var(--color-muted);
+  }
+
   /* Cut-corner panel (45°, 18px): the background acts as the border, ::before fills it */
   .panel {
     --cut: 18px;
@@ -2183,9 +2258,11 @@
 /* Effects switch (WCAG 2.2.2, DESIGN.md "Mouvement qui dure"): the ambient animations that
    start on their own and run past 5s stop under :root[data-effects="off"], as under reduced
    motion: the title's hum, the chip halo's breathe, the scene's trace pulses (parked near the
-   chip) and every score's arcs (frozen on their first shape at --arc-still). The script and
-   the button that set the attribute are still to come; scroll-driven charges (tied to the
-   scroll, not to time) and the one-shot ignition (1.2s) are not affected. */
+   chip) and every score's arcs (frozen on their first shape at --arc-still). The footer
+   button (.effects-switch) sets the attribute through static/js/effects.js, which remembers
+   the choice. Not affected: scroll-driven charges (tied to the scroll, not to time), the
+   one-shot ignition (1.2s) and the header pulse (on hover only). Any new animation that
+   starts on its own and runs past 5s must be added here. */
 :root[data-effects="off"] .glow-title,
 :root[data-effects="off"] .chip-title::after,
 :root[data-effects="off"] .trace-pulse,

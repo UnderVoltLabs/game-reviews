@@ -256,3 +256,12 @@ msgid "%(count)s review notée %(score)s"
 msgid_plural "%(count)s reviews notées %(score)s"
 msgstr[0] "%(count)s review scored %(score)s"
 msgstr[1] "%(count)s reviews scored %(score)s"
+
+msgid "Effets animés"
+msgstr "Animated effects"
+
+msgid "activés"
+msgstr "on"
+
+msgid "en pause"
+msgstr "paused"
