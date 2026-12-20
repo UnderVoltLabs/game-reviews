@@ -1,21 +1,16 @@
-import itertools
 from datetime import date
 from decimal import Decimal
-from pathlib import Path
-from uuid import uuid4
 
 import pytest
 from django.core.exceptions import ValidationError
 from django.test import Client
 from django.utils import translation
-from pytest_django import DjangoAssertNumQueries, Settings
+from pytest_django import DjangoAssertNumQueries
 
 from modules.games import services as games_services
-from modules.games.services import GameMetadata, MediaFile
 from modules.reviews import services as reviews_services
 from modules.tags import services as tags_services
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
 CRITERIA_SLUGS = [
     "graphismes",
     "animation",
@@ -24,7 +19,6 @@ CRITERIA_SLUGS = [
     "duree-de-vie",
     "tenue-dans-le-temps",
 ]
-_SCREENSCRAPER_IDS = itertools.count(7000)
 
 
 @pytest.mark.django_db
@@ -177,40 +171,6 @@ def _scored(game_id: int, score: int, published_on: date = date(2026, 12, 1)) ->
         game_id=game_id, scores={"jouabilite": score}, published_on=published_on
     )
     return review.pk
-
-
-@pytest.fixture
-def media_dir(settings: Settings, tmp_path: Path) -> Path:
-    """Point MEDIA_ROOT at a temporary directory; return the directory of the source files."""
-    settings.MEDIA_ROOT = tmp_path / "media"
-    source = tmp_path / "source"
-    source.mkdir()
-    return source
-
-
-def _imaged_game(source: Path, title: str, kinds: tuple[str, ...]) -> int:
-    """Create a game with one PNG per media kind (box_2d is the cover); return its id."""
-    media = []
-    for kind in kinds:
-        path = source / f"{uuid4().hex}.src"
-        path.write_bytes(PNG)
-        media.append(MediaFile(kind=kind, path=path, extension="png"))
-    saved = games_services.save_game_metadata(
-        metadata=GameMetadata(
-            screenscraper_id=next(_SCREENSCRAPER_IDS),
-            screenscraper_system_id=None,
-            title=title,
-            platform="PC",
-            release_date=None,
-            publisher="",
-            developer="",
-            players="",
-            synopsis="",
-            community_rating=None,
-        ),
-        media=media,
-    )
-    return saved.game_id
 
 
 def _tag(slug: str, *game_ids: int) -> None:
@@ -486,7 +446,6 @@ def test_score_extremes_tied_best_with_a_lower_review() -> None:
     assert (extremes.worst.game_id, extremes.worst.score) == (low, 5)
 
 
-
 @pytest.mark.django_db
 def test_score_extremes_ignore_an_older_review_of_a_reviewed_again_game() -> None:
     """A game reviewed again counts by its latest review: its old 9 and old 2 are ignored."""
@@ -549,7 +508,7 @@ def test_genre_cards_without_genres() -> None:
 
 @pytest.mark.django_db
 def test_genre_cards_genre_without_games() -> None:
-    """A genre without games has no count, no average and no cover."""
+    """A genre without games has no count and no average."""
     tags_services.create_tag(name="Course", slug="course")
 
     assert reviews_services.genre_cards() == [
@@ -559,7 +518,6 @@ def test_genre_cards_genre_without_games() -> None:
             game_count=0,
             reviewed_count=0,
             average_score=None,
-            covers=[],
         )
     ]
 
@@ -623,7 +581,6 @@ def test_genre_cards_sorted_by_name_with_untested_genres() -> None:
         ("action", 2, 1, 6.0),
         ("rpg", 1, 0, None),
     ]
-    assert cards[1].covers == []
 
 
 @pytest.mark.django_db
@@ -640,34 +597,6 @@ def test_genre_cards_names_follow_the_language() -> None:
 
     assert english == ["Platform"]
     assert french == ["Plateforme"]
-
-
-@pytest.mark.django_db
-def test_genre_cards_covers_best_reviewed_first_then_untested_by_title(media_dir: Path) -> None:
-    """Up to 4 covers: 3D box else cover, best reviewed first, then untested by title."""
-    best = _imaged_game(media_dir, "Best", ("box_2d", "box_3d"))
-    second = _imaged_game(media_dir, "Second", ("box_2d",))
-    no_image = _imaged_game(media_dir, "No image", ())
-    zulu = _imaged_game(media_dir, "Zulu", ("box_3d",))
-    yankee = _imaged_game(media_dir, "Yankee", ("box_2d",))
-    bravo = _imaged_game(media_dir, "bravo", ("box_2d", "box_3d"))
-    _scored(second, 7)
-    _scored(no_image, 8)
-    _scored(best, 2, date(2026, 1, 1))
-    _scored(best, 9, date(2026, 6, 1))
-    _tag("action", zulu, yankee, bravo, no_image, second, best)
-    games = games_services.get_game_summaries([best, second, bravo, yankee])
-
-    [card] = reviews_services.genre_cards()
-
-    assert reviews_services.GENRE_COVERS == 4
-    assert card.covers == [
-        games[best].box_3d_url,
-        games[second].image_url,
-        games[bravo].box_3d_url,
-        games[yankee].image_url,
-    ]
-    assert all(card.covers)
 
 
 @pytest.mark.django_db

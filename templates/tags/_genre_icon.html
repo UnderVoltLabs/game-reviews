@@ -1,0 +1,43 @@
+{% comment %}
+Genre pictogram: neon line art on a small chip footprint (see DESIGN.md, Genres). Decorative:
+the genre name next to it carries the meaning. Takes `slug`; ScreenScraper genres are free
+text, so the drawing is picked by keyword, most specific first, by the genre_icon tag
+(modules/tags/templatetags/genre_icons.py), which also sets data-icon.
+{% endcomment %}{% load genre_icons %}{% genre_icon slug as icon %}<svg class="genre-icon" data-icon="{{ icon }}" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false">
+  <path class="genre-icon-pins" d="M22 6V12M32 6V12M42 6V12M22 52V58M32 52V58M42 52V58M6 22H12M6 32H12M6 42H12M52 22H58M52 32H58M52 42H58"/>
+  <path class="genre-icon-package" d="M20 12H52V52H12V20Z"/>
+  <g class="genre-icon-glyph">
+  {% if icon == "shooter" %}
+    <path d="M20 26V20H26M38 20H44V26M44 38V44H38M26 44H20V38M32 24V29M32 35V40M24 32H29M35 32H40"/>
+    <rect class="genre-icon-dot" x="31" y="31" width="2" height="2"/>
+  {% elif icon == "racing" %}
+    <path d="M20 44L27 20M44 44L37 20M22 20H42M32 38V44M32 29V33M32 22V25"/>
+  {% elif icon == "fighting" %}
+    <path d="M21 23L30 32L21 41M43 23L34 32L43 41M32 20V25M32 39V44"/>
+  {% elif icon == "sport" %}
+    <path d="M20 23H44V41H20ZM32 23V41M20 28H23V36H20M44 28H41V36H44M30 30H34V34H30Z"/>
+  {% elif icon == "rpg" %}
+    <path d="M40 20H44V24L30 38L26 34ZM22 34L30 42M25 39L20 44"/>
+  {% elif icon == "strategy" %}
+    <path d="M26 44V20H42L37 25L42 30H26M21 44H31"/>
+  {% elif icon == "puzzle" %}
+    <path d="M20 20H38V32H32V38H20ZM26 20V38M32 20V32M20 26H38M20 32H32M39 39H45V45H39Z"/>
+  {% elif icon == "simulation" %}
+    <path d="M24 20V44M32 20V44M40 20V44"/>
+    <path class="genre-icon-knob" d="M21 34H27V38H21ZM29 24H35V28H29ZM37 30H43V34H37Z"/>
+  {% elif icon == "platform" %}
+    <path d="M20 44H30M34 36H44M20 28H30"/>
+    <rect class="genre-icon-dot" x="23" y="21" width="4" height="4"/>
+  {% elif icon == "adventure" %}
+    <path class="genre-icon-fill" d="M32 20L36 32H28Z"/>
+    <path d="M32 20L36 32L32 44L28 32ZM28 32H36M20 32H24M40 32H44"/>
+  {% elif icon == "action" %}
+    <path d="M32 27L37 32L32 37L27 32ZM32 20V24M32 40V44M20 32H24M40 32H44M23 23L26 26M41 23L38 26M23 41L26 38M41 41L38 38"/>
+  {% elif icon == "compilation" %}
+    <path d="M20 28H36V44H20ZM24 28V24H40V40H36M28 24V20H44V36H40"/>
+  {% else %}
+    <path d="M24 24H40V40H24Z"/>
+    <rect class="genre-icon-dot" x="27" y="27" width="3" height="3"/>
+  {% endif %}
+  </g>
+</svg>

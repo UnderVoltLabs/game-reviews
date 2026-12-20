@@ -18,6 +18,7 @@
   --color-cyan: #4df3ff; /* the only neon */
   --color-blue: #1e90ff;
   --color-ice: #8fb7ff;
+  --color-steel: #3276c8; /* undervolted scores (0-2): 4.4:1 on panel, 3.2:1 on line-dim */
 
   /* Type: Michroma for headings, Barlow for text, Share Tech Mono for labels */
   --font-display: "Michroma", ui-sans-serif, sans-serif;
@@ -314,12 +315,42 @@
     background-color: var(--color-text);
   }
 
+  /* Score charge (DESIGN.md "Note = tension", tokens `charge`): one scale for the disc, the
+     criterion gauges and the histogram channels, driven by --score (0-10).
+     --volt: steel up to 2, toward blue at 6, toward cyan (full from 8.5), mixed in oklab.
+     --core: a white core line in the lit segments, fading in from 8.5 to 10.
+     --g, --g2: halo and current strength, 0 under 3, 1 at 10 (outer halo layers use g²).
+     --hot: 8.5-10 overdrive; --sag: brown-out depth of the crackle, 1 at 0, 0 from 6.
+     --idle: 1 at 3 and under (g = 0): the spark does not run, it sputters in place.
+     --spark: the spark's colour at its brightest (during a misfire), 0.3 + 0.65 g. */
+  .score-disc,
+  .criterion-gauge,
+  .stats-histogram-fill {
+    --idle: clamp(0, 1 - var(--g) * 1000, 1);
+    --spark: color-mix(
+      in srgb,
+      var(--color-text) calc((0.3 + 0.65 * var(--g)) * 100%),
+      transparent
+    );
+    --volt-a: clamp(0, (var(--score, 0) - 2) / 4, 1);
+    --volt-b: clamp(0, (var(--score, 0) - 6) / 2.5, 1);
+    --volt: color-mix(
+      in oklab,
+      var(--color-cyan) calc(var(--volt-b) * 100%),
+      color-mix(in oklab, var(--color-blue) calc(var(--volt-a) * 100%), var(--color-steel))
+    );
+    --hot: clamp(0, (var(--score, 0) - 8.5) / 1.5, 1);
+    --core: color-mix(in srgb, var(--color-text) calc(var(--hot) * 85%), transparent);
+    --sag: clamp(0, 1 - var(--score, 0) / 6, 1);
+    --g: clamp(0, (var(--score, 0) - 3) / 7, 1);
+    --g2: calc(var(--g) * var(--g));
+  }
+
   /* Score gauge: 10 segments filled by --score (out of 10), white number in the center.
-     The score is the charge: it sets how bright the filled segments are and how strong the
-     halo is. The halo sits on .score-ring (the mask on its ::before would cut it), behind the
-     number, which never glows. Markup: <div class="score-disc"><span class="score-ring"></span>N</div> */
+     The score is the charge (see above): segment colour, halo and current. The halo sits on
+     .score-ring (the mask on its ::before would cut it), behind the number, which never
+     glows. Markup: <div class="score-disc"><span class="score-ring"></span>N</div> */
   .score-disc {
-    --charge: calc(var(--score, 0) / 10);
     position: relative;
     isolation: isolate;
     display: grid;
@@ -333,43 +364,106 @@
     white-space: nowrap; /* "7,4" never wraps at its comma */
     color: var(--color-text);
   }
+  /* Halo: none under 3, near layer in g, mid and far in g², plus a wide cyan layer from 8.5.
+     At 10 it bleeds into the disc, but the white number keeps about 10:1 over it. */
   .score-ring {
     position: absolute;
     inset: 0;
     z-index: -1;
     filter: drop-shadow(
-        0 0 4px color-mix(in srgb, var(--color-cyan) calc(var(--charge) * 100%), transparent)
+        0 0 calc(1px + 3px * var(--g))
+          color-mix(in srgb, var(--color-cyan) calc(var(--g) * 100%), transparent)
       )
       drop-shadow(
-        0 0 calc(16px * var(--charge))
-          color-mix(in srgb, var(--color-cyan) calc(var(--charge) * 75%), transparent)
+        0 0 calc(2px + 14px * var(--g2))
+          color-mix(in srgb, var(--color-cyan) calc(var(--g2) * 80%), transparent)
       )
       drop-shadow(
-        0 0 calc(48px * var(--charge))
-          color-mix(in srgb, var(--color-blue) calc(var(--charge) * 65%), transparent)
+        0 0 calc(24px * var(--hot))
+          color-mix(in srgb, var(--color-cyan) calc(var(--hot) * 45%), transparent)
+      )
+      drop-shadow(
+        0 0 calc(4px + 40px * var(--g2))
+          color-mix(in srgb, var(--color-blue) calc(var(--g2) * 75%), transparent)
       );
   }
-  .score-ring::before {
+  /* Ring, cut into 10 segments (one per point) with a 3.6deg gap */
+  .score-ring::before,
+  .score-ring::after {
     content: "";
     position: absolute;
     inset: 0;
     border-radius: var(--radius-disc);
-    /* Low scores are undervolted: the fill drifts from cyan toward line-idle. A decimal score
-       (7.4) lights part of the next segment: the hard stop lands inside it, at 74% */
-    background: conic-gradient(
-      color-mix(
-          in oklab,
-          var(--color-cyan) calc(35% + var(--score, 0) * 6.5%),
-          var(--color-line-idle)
-        )
-        calc(var(--score, 0) * 10%),
-      var(--color-line-dim) 0
-    );
-    /* Ring, cut into 10 segments (one per point) with a 3.6deg gap */
     mask:
       radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)),
       repeating-conic-gradient(#000 0 32.4deg, transparent 32.4deg 36deg);
     mask-composite: intersect;
+  }
+  /* Lit arc. A decimal score (7.4) lights part of the next segment: the hard stop lands inside
+     it, at 74% */
+  .score-ring::before {
+    background: conic-gradient(
+      var(--volt) calc(var(--score, 0) * 10%),
+      var(--color-line-dim) 0
+    );
+  }
+  /* Overdrive core: a 1.5px white line along the middle of the lit segments (8.5 to 10).
+     mask-image only: the mask shorthand would reset mask-composite to add, and the core would
+     then fill the whole lit sector behind the number. */
+  .score-ring::after {
+    background: conic-gradient(var(--core) calc(var(--score, 0) * 10%), transparent 0);
+    mask-image:
+      radial-gradient(
+        farthest-side,
+        transparent calc(100% - 3.75px),
+        #000 calc(100% - 3.25px) calc(100% - 1.75px),
+        transparent calc(100% - 1.25px)
+      ),
+      repeating-conic-gradient(#000 0 32.4deg, transparent 32.4deg 36deg);
+  }
+
+  /* Current, the spark layers (one per score display): a white wedge with a fading tail, on a
+     layer of its own, a sibling of the filtered one that carries the halo, so it only ever
+     moves by translate / rotate / scale and fades by opacity (composited, the halo is never
+     re-filtered). Hidden at rest (opacity 0): the animations below light it, and nothing
+     lights it under reduced motion. It may cross the gaps between segments, like an arc, but
+     never leaves the lit part: it starts with its tail at the start and stops with its head
+     at the end. --arc-r0/--arc-r1 or --arc-x1: the run; --run-x/-y/-r: where a low score's
+     misfires light it in place (0 as soon as it runs, through --idle). */
+  .score-disc::after,
+  .criterion-gauge::after,
+  .stats-histogram-fill::after {
+    --run-x: 0px;
+    --run-y: 0px;
+    --run-r: 0deg;
+    content: "";
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  /* Disc: a wedge at 12 o'clock on the ring band (feathered 1.5px each side), rotated around
+     the disc; the band mask is round, so rotating it changes nothing */
+  .score-disc::after {
+    --lit-a: calc(var(--score, 0) * 36deg);
+    --arc-tail: max(0deg, min(14deg + 29deg * var(--g), var(--lit-a)));
+    --arc-r0: var(--arc-tail);
+    --arc-r1: var(--lit-a);
+    --run-r: calc(var(--idle) * (var(--lit-a) - var(--arc-tail)));
+    inset: -3px;
+    z-index: -1; /* above the ring (later in the tree), under the number */
+    background: conic-gradient(
+      from calc(-1 * var(--arc-tail)),
+      transparent,
+      var(--spark) var(--arc-tail),
+      transparent 0
+    );
+    mask-image: radial-gradient(
+      farthest-side,
+      transparent calc(100% - 9.5px),
+      #000 calc(100% - 8px) calc(100% - 3px),
+      transparent calc(100% - 1.5px)
+    );
+    rotate: var(--arc-tail);
   }
 
   .score-disc-lg {
@@ -380,7 +474,7 @@
 
   /* Criterion gauges (game page, under the score disc): one row per criterion with its name,
      a horizontal 10-segment gauge filled by --score (0-10, a decimal lights part of the next segment) and the white number.
-     Same charge as .score-disc: low scores drift toward line-idle with almost no halo. Empty
+     Same charge as .score-disc (colour, halo, current): steel and no halo for a low score. Empty
      segments are only a 2px line-idle trace, so filled and empty differ by shape too.
      The name sits above the gauge in a narrow list, beside it from 26rem (container query).
      Markup: <dl class="criteria"><div class="criterion"><dt class="label">… [weight marker]</dt>
@@ -412,32 +506,62 @@
     max-width: 22rem;
     min-height: 1.5rem;
   }
-  /* The halo sits on the gauge, the segments on ::before (the mask would cut a halo set on
-     the element that carries it) */
-  /* --power (0 to 1, registered below, 1 by default) is the charge state: only the game page's
-     scroll-driven "charge" animation moves it, so everywhere else the gauge sits at its score */
-  .criterion-gauge {
-    --charge: calc(var(--score, 0) / 10 * var(--power, 1));
+  /* Gauges and histogram channels: the segments and their halo on ::before, the spark on
+     ::after (see the spark layers above). The segments are not masked (a mask would cut the
+     halo): the gaps of the lit part and of the track are painted in --bed, the colour of what
+     lies under the gauge (panel, or bg on the game page). Lengths use container units of the
+     gauge (cqw, cqh), so the spark layer can share them.
+     --power (0 to 1, registered below, 1 by default) is the charge state: only the scroll-driven
+     "charge" animations move it, so everywhere else the gauge sits at its score. The halo
+     follows the charged level (--gp), the colour follows the score. */
+  .criterion-gauge,
+  .stats-histogram-fill {
     --gap: 3px;
+    --bed: var(--color-panel);
+    --gp: clamp(0, (var(--score, 0) * var(--power, 1) - 3) / 7, 1);
+    --gp2: calc(var(--gp) * var(--gp));
     position: relative;
     display: block;
-    flex: 1;
-    height: 10px;
-    filter: drop-shadow(
-        0 0 3px color-mix(in srgb, var(--color-cyan) calc(var(--charge) * 80%), transparent)
-      )
-      drop-shadow(
-        0 0 calc(10px * var(--charge))
-          color-mix(in srgb, var(--color-cyan) calc(var(--charge) * 45%), transparent)
-      );
   }
-  .criterion-gauge::before {
-    /* Ends in the gap after the last lit segment: one period per point, (100% + gap) / 10 */
-    --lit: calc(var(--score, 0) * var(--power, 1) * (100% + var(--gap)) / 10 - var(--gap) / 2);
+  .criterion-gauge::before,
+  .stats-histogram-fill::before {
     content: "";
     position: absolute;
     inset: 0;
+    filter: drop-shadow(
+        0 0 calc(1px + 2px * var(--gp))
+          color-mix(in srgb, var(--color-cyan) calc(var(--gp) * 90%), transparent)
+      )
+      drop-shadow(
+        0 0 calc(2px + 10px * var(--gp2))
+          color-mix(in srgb, var(--color-cyan) calc(var(--gp2) * 70%), transparent)
+      )
+      drop-shadow(
+        0 0 calc(4px + 20px * var(--gp2))
+          color-mix(in srgb, var(--color-blue) calc(var(--gp2) * 60%), transparent)
+      );
+  }
+  .criterion-gauge {
+    container-type: inline-size; /* cqw = the gauge's width, for both pseudo-elements */
+    flex: 1;
+    height: 10px;
+  }
+  .game-review-rows .criterion-gauge {
+    --bed: var(--color-bg); /* the game page rows sit on the page, not in a panel */
+  }
+  .criterion-gauge::before {
+    /* One period per point, (width + gap) / 10; the lit part ends in the gap after its last
+       segment, or inside the next one for a decimal score */
+    --period: calc((100cqw + var(--gap)) / 10);
+    --lit: calc(var(--score, 0) * var(--power, 1) * var(--period) - var(--gap) / 2);
     background:
+      /* The gaps of the lit part, painted in the bed colour */
+      repeating-linear-gradient(
+          to right,
+          transparent 0 calc(var(--period) - var(--gap)),
+          var(--bed) 0 var(--period)
+        )
+        left / max(0px, var(--lit)) 100% no-repeat,
       /* White-hot front at the end of the charge: it narrows as the charge completes and is
          0 wide once charged (power 1), so a static gauge never shows it */
       linear-gradient(
@@ -446,21 +570,29 @@
         var(--color-text) 0 var(--lit),
         transparent 0
       ),
-      linear-gradient(
-        to right,
-        color-mix(
-            in oklab,
-            var(--color-cyan) calc(35% + var(--score, 0) * 6.5%),
-            var(--color-line-idle)
-          )
-          var(--lit),
-        transparent 0
-      ),
-      linear-gradient(to right, transparent var(--lit), var(--color-line-idle) 0) center / 100%
-        2px no-repeat;
-    /* 10 segments: each tile is one period wide, opaque except its trailing gap */
-    mask: linear-gradient(to right, #000 calc(100% - var(--gap)), transparent 0) 0 0 /
-      calc((100% + var(--gap)) / 10) 100% repeat-x;
+      /* Overdrive core (8.5 to 10): a thin white line through the lit segments */
+      linear-gradient(to right, var(--core) var(--lit), transparent 0) center / 100%
+        clamp(2px, 25%, 3px) no-repeat,
+      linear-gradient(to right, var(--volt) var(--lit), transparent 0),
+      /* The unpowered track: a 2px line-idle trace cut into segments (the fill covers it) */
+      repeating-linear-gradient(
+          to right,
+          var(--color-line-idle) 0 calc(var(--period) - var(--gap)),
+          transparent 0 var(--period)
+        )
+        center / 100% 2px no-repeat;
+  }
+  /* Spark: as tall as the gauge, its head on the right, run from the start to the lit end */
+  .criterion-gauge::after {
+    --lit-x: calc(var(--score, 0) * var(--power, 1) * (100cqw + var(--gap)) / 10 - var(--gap) / 2);
+    --arc-tail: max(0px, min(6px + 18px * var(--g), var(--lit-x)));
+    --arc-x1: calc(var(--lit-x) - var(--arc-tail));
+    --run-x: calc(var(--idle) * var(--arc-x1));
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: var(--arc-tail);
+    background: linear-gradient(to right, transparent, var(--spark));
   }
   .criterion-score {
     flex: none;
@@ -1088,50 +1220,56 @@
     line-height: 1;
     color: var(--color-text);
   }
+  /* Colour, halo and current come from the shared score charge (see .score-disc) */
   .stats-histogram-fill {
-    --gap: 3px;
     --level: max(var(--share, 0), 5);
-    --charge: calc(var(--score, 0) / 10 * var(--power, 1));
-    --fill: color-mix(
-      in oklab,
-      var(--color-cyan) calc(35% + var(--score, 0) * 6.5%),
-      var(--color-line-idle)
-    );
-    position: relative;
-    display: block;
+    --pin: var(--volt);
+    container-type: size; /* cqh = the channel's height, for both pseudo-elements */
     width: min(100% - 4px, 3rem);
     height: 100%;
-    filter: drop-shadow(
-        0 0 3px color-mix(in srgb, var(--color-cyan) calc(var(--charge) * 80%), transparent)
-      )
-      drop-shadow(
-        0 0 calc(10px * var(--charge))
-          color-mix(in srgb, var(--color-cyan) calc(var(--charge) * 45%), transparent)
-      );
   }
+  /* Same paint as the gauges, bottom-up, on a layer 3px taller than the channel so it also
+     carries the channel's pin: a 5px pad centred on the baseline, lit with the channel's
+     charge. Every other layer sits 3px up (the channel's own bottom). */
   .stats-histogram-fill::before {
-    /* Ends in the gap after the last lit segment: one period per segment, (100% + gap) / 10 */
-    --lit: calc(var(--level) * var(--power, 1) * (100% + var(--gap)) / 100 - var(--gap) / 2);
-    content: "";
-    position: absolute;
-    inset: 0;
+    /* One period per segment, (height + gap) / 10; the lit part ends in the gap after its
+       last segment, or inside the next one */
+    --period: calc((100cqh + var(--gap)) / 10);
+    --lit: calc(var(--level) * var(--power, 1) * var(--period) / 10 - var(--gap) / 2);
+    inset: 0 0 -3px;
     background:
-      linear-gradient(to top, var(--fill) var(--lit), transparent 0),
-      linear-gradient(to top, transparent var(--lit), var(--color-line-idle) 0) center / 2px
-        100% no-repeat;
-    /* 10 segments from the baseline up: each tile is one period tall, its gap on top */
-    mask: linear-gradient(to top, #000 calc(100% - var(--gap)), transparent 0) 0 100% / 100%
-      calc((100% + var(--gap)) / 10) repeat-y;
+      linear-gradient(var(--pin) 0 0) center bottom / 5px 5px no-repeat,
+      /* The gaps of the lit part, painted in the bed colour */
+      repeating-linear-gradient(
+          to top,
+          transparent 0 calc(var(--period) - var(--gap)),
+          var(--bed) 0 var(--period)
+        )
+        left bottom 3px / 100% max(0px, var(--lit)) no-repeat,
+      /* Overdrive core (8.5 to 10): a thin vertical white filament */
+      linear-gradient(to top, var(--core) var(--lit), transparent 0) center bottom 3px /
+        clamp(2px, 12%, 4px) 100cqh no-repeat,
+      linear-gradient(to top, var(--volt) var(--lit), transparent 0) left bottom 3px / 100%
+        100cqh no-repeat,
+      /* The unpowered track: a 2px line-idle trace cut into segments (the fill covers it) */
+      repeating-linear-gradient(
+          to top,
+          var(--color-line-idle) 0 calc(var(--period) - var(--gap)),
+          transparent 0 var(--period)
+        )
+        center bottom 3px / 2px 100cqh no-repeat;
   }
-  /* The channel's pin: a 5px pad centred on the baseline, lit with the channel's charge */
+  /* Spark: as wide as the channel, its head on top, run from the baseline to the lit top */
   .stats-histogram-fill::after {
-    content: "";
-    position: absolute;
-    bottom: -3px;
-    left: calc(50% - 2.5px);
-    width: 5px;
-    height: 5px;
-    background-color: var(--fill);
+    --lit-y: calc(var(--level) * var(--power, 1) * (100cqh + var(--gap)) / 100 - var(--gap) / 2);
+    --arc-tail: max(0px, min(6px + 18px * var(--g), var(--lit-y)));
+    --arc-x1: 0 calc(var(--arc-tail) - var(--lit-y));
+    --run-y: calc(var(--idle) * (var(--arc-tail) - var(--lit-y)));
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--arc-tail);
+    background: linear-gradient(to top, transparent, var(--spark));
   }
   .stats-histogram-score {
     justify-self: stretch;
@@ -1143,10 +1281,10 @@
   }
   .stats-histogram-empty .stats-histogram-fill {
     --level: 0;
-    filter: none;
+    --pin: var(--color-line-idle);
   }
-  .stats-histogram-empty .stats-histogram-fill::after {
-    background-color: var(--color-line-idle);
+  .stats-histogram-empty .stats-histogram-fill::before {
+    filter: none;
   }
   .stats-histogram-empty .stats-histogram-count,
   .stats-histogram-empty .stats-histogram-score {
@@ -1211,12 +1349,9 @@
     color: var(--color-text-soft);
   }
 
-  /* Genres: one clickable card per genre, same grid as the home page. On top, a slot bay where
-     up to 4 covers (best reviewed first) are seated like cards in their slots: standing on a
-     1px line-idle connector at the bay's foot (5px pads at both ends), overlapping and
-     receding (100, 86, 72, 58% of the height), the first in front. Each keeps its ratio
-     (contained, never cropped), framed 1px line-idle, at full brightness; hovering lights the
-     panel and its halo only, never the images, which never move. */
+  /* Genres: one clickable card per genre, same grid as the home page. On the left, the genre's
+     pictogram (templates/tags/_genre_icon.html) soldered on the board; name, count and gauge on
+     the right. */
   .genre-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -1226,62 +1361,82 @@
     display: flex;
   }
   .genre-card {
-    display: flex;
+    display: grid;
     flex: 1;
-    flex-direction: column;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
     gap: 1.25rem;
     min-width: 0;
-    padding: 1rem 1rem 1.25rem;
+    padding: 1.25rem 1.5rem 1.5rem 1.25rem;
   }
-  .genre-covers {
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-    height: clamp(10rem, 36vw, 12.5rem);
-    padding: 1.25rem 1.25rem 0;
-    overflow: hidden;
-    background:
-      linear-gradient(var(--color-line-idle) 0 0) left bottom / 5px 5px no-repeat,
-      linear-gradient(var(--color-line-idle) 0 0) right bottom / 5px 5px no-repeat,
-      var(--color-slot);
-    border-bottom: 1px solid var(--color-line-idle);
-  }
-  .genre-covers > img {
-    position: relative;
-    flex: 0 1 auto;
-    min-width: 0;
-    width: auto;
-    height: 100%;
-    object-fit: contain;
-    background-color: var(--color-slot);
-    border: 1px solid var(--color-line-idle);
-    border-bottom: 0; /* seated on the connector */
-  }
-  .genre-covers > img + img {
-    margin-left: -1.75rem;
-  }
-  .genre-covers > img:nth-child(1) {
-    z-index: 4;
-  }
-  .genre-covers > img:nth-child(2) {
-    z-index: 3;
-    height: 86%;
-  }
-  .genre-covers > img:nth-child(3) {
-    z-index: 2;
-    height: 72%;
-  }
-  .genre-covers > img:nth-child(4) {
-    z-index: 1;
-    height: 58%;
-  }
-  /* No cover: an empty slot, a dashed outline the shape of a cover */
-  .genre-covers-empty {
+
+  /* Genre pictogram: neon line art on a small chip footprint (slot package, pin 1 corner cut,
+     three line-idle pins a side). Strokes keep their pixel width at any size (2px drawing,
+     1.5px footprint), square caps and mitre joins. Idle, the drawing is undervolted (cyan with
+     30% line-idle, #3ECBDC, 9.5:1 on slot) with no halo; hovering or focusing the card powers
+     it: full cyan (13.8:1 on slot), cyan package and pins, near and mid glow (line art, not a
+     photo). Colour only, nothing moves. */
+  .genre-icon {
     display: block;
-    height: 100%;
-    aspect-ratio: 3 / 4;
-    border: 1px dashed var(--color-line-idle);
-    border-bottom: 0;
+    width: 4.5rem;
+    height: 4.5rem;
+    overflow: visible;
+    transition: filter 150ms linear;
+  }
+  .genre-icon path,
+  .genre-icon rect {
+    vector-effect: non-scaling-stroke;
+    stroke-linecap: square;
+    stroke-linejoin: miter;
+    transition: stroke 150ms linear, fill 150ms linear;
+  }
+  .genre-icon-pins {
+    fill: none;
+    stroke: var(--color-line-idle);
+    stroke-width: 1.5;
+  }
+  .genre-icon-package {
+    fill: var(--color-slot);
+    stroke: var(--color-line-idle);
+    stroke-width: 1.5;
+  }
+  .genre-icon-glyph {
+    --glyph: color-mix(in srgb, var(--color-cyan) 70%, var(--color-line-idle));
+  }
+  .genre-icon-glyph path,
+  .genre-icon-glyph rect {
+    fill: none;
+    stroke: var(--glyph);
+    stroke-width: 2;
+  }
+  /* A filled square (the player, the reticle centre, the pin 1 dot): no stroke */
+  .genre-icon-glyph .genre-icon-dot {
+    fill: var(--glyph);
+    stroke: none;
+  }
+  /* One small dim surface at most (the compass's north half) */
+  .genre-icon-glyph .genre-icon-fill {
+    fill: var(--glyph);
+    fill-opacity: 0.2;
+    stroke: none;
+  }
+  /* Slider knobs hide the track behind them */
+  .genre-icon-glyph .genre-icon-knob {
+    fill: var(--color-slot);
+  }
+  .genre-card:hover .genre-icon,
+  .genre-card:focus-visible .genre-icon {
+    filter: drop-shadow(var(--glow-near)) drop-shadow(var(--glow-mid));
+  }
+  .genre-card:hover .genre-icon-glyph,
+  .genre-card:focus-visible .genre-icon-glyph {
+    --glyph: var(--color-cyan);
+  }
+  .genre-card:hover .genre-icon-pins,
+  .genre-card:hover .genre-icon-package,
+  .genre-card:focus-visible .genre-icon-pins,
+  .genre-card:focus-visible .genre-icon-package {
+    stroke: var(--color-cyan);
   }
   .genre-card-body {
     display: flex;
@@ -1778,6 +1933,173 @@
       animation-timeline: --criterion;
       animation-range: entry 10% entry 100%;
     }
+  }
+}
+
+/* Score current (DESIGN.md motion `current` and `crackle`). Cost model: every keyframe below
+   moves translate, rotate, scale, transform or opacity only, so the browser composites them
+   with no style recalc and no repaint per frame. The moving spark is a layer of its own (the
+   ::after spark layers), a sibling of the filtered layer that carries the halo, so the
+   drop-shadow chain is never re-run per frame; the sag dims the filtered layer itself with
+   opacity, which applies after the filter. Nothing runs for nothing: no run at 3 and under,
+   no crackle at 10, no sag from 6 to 8.5, nothing on an empty histogram channel (iteration
+   counts of 0). One exception: during the scroll-driven charge (game page rows, histogram),
+   the run's end follows --power, so the browser re-resolves its keyframes on each scroll
+   step, as it already repaints the gauge itself. */
+
+/* Current: the spark runs over 70% of the cycle, then hides (scale 0) while the line rests.
+   The cycle lasts 3.4s - 2.3s x g (3.4s just above 3, 1.1s at 10): under one pass a second at
+   any point. Disc: rotates from --arc-r0 to --arc-r1; gauges: translates to --arc-x1. */
+@keyframes volt-arc {
+  from {
+    translate: 0;
+    rotate: var(--arc-r0, 0deg);
+    scale: 1;
+  }
+  70% {
+    translate: var(--arc-x1, 0);
+    rotate: var(--arc-r1, 0deg);
+    scale: 1;
+  }
+  70.01%,
+  to {
+    translate: var(--arc-x1, 0);
+    rotate: var(--arc-r1, 0deg);
+    scale: 0;
+  }
+}
+
+/* Crackle and sag share one 4.7s cycle (1% = 47ms), with the same delay, so they stay in step.
+   Misfires: 10-13%, a short echo at 16.5-17.5%, 50-53.5%, 80-81.5%. Shimmers (8.5-10 only):
+   30-32%, 64-66%, 90-92%. Never more than two changes in any second at one point, every dip
+   far under a 10% luminance swing.
+   Crackle, on the spark layer: its opacity sits at g² (the steady current) and reaches 1
+   during a misfire, so the spark flares to 0.3 + 0.65 g, 1/g² times its steady brightness
+   (none at 10). At 3 and under the spark does not run: the misfire lights it in place, at 55,
+   62, 20 and 80% of the lit part (--run-*, 0 once it runs). */
+@keyframes volt-crackle {
+  0%,
+  100% {
+    opacity: var(--g2);
+  }
+  10%,
+  13% {
+    opacity: var(--g2);
+    transform: translate(calc(var(--run-x) * 0.55), calc(var(--run-y) * 0.55))
+      rotate(calc(var(--run-r) * 0.55));
+  }
+  10.5%,
+  12.5% {
+    opacity: 1;
+    transform: translate(calc(var(--run-x) * 0.55), calc(var(--run-y) * 0.55))
+      rotate(calc(var(--run-r) * 0.55));
+  }
+  16.5%,
+  17.5% {
+    opacity: var(--g2);
+    transform: translate(calc(var(--run-x) * 0.62), calc(var(--run-y) * 0.62))
+      rotate(calc(var(--run-r) * 0.62));
+  }
+  17% {
+    opacity: calc(var(--g2) + (1 - var(--g2)) * 0.6);
+    transform: translate(calc(var(--run-x) * 0.62), calc(var(--run-y) * 0.62))
+      rotate(calc(var(--run-r) * 0.62));
+  }
+  50%,
+  53.5% {
+    opacity: var(--g2);
+    transform: translate(calc(var(--run-x) * 0.2), calc(var(--run-y) * 0.2))
+      rotate(calc(var(--run-r) * 0.2));
+  }
+  50.5%,
+  53% {
+    opacity: 1;
+    transform: translate(calc(var(--run-x) * 0.2), calc(var(--run-y) * 0.2))
+      rotate(calc(var(--run-r) * 0.2));
+  }
+  80%,
+  81.5% {
+    opacity: var(--g2);
+    transform: translate(calc(var(--run-x) * 0.8), calc(var(--run-y) * 0.8))
+      rotate(calc(var(--run-r) * 0.8));
+  }
+  80.5% {
+    opacity: calc(var(--g2) + (1 - var(--g2)) * 0.5);
+    transform: translate(calc(var(--run-x) * 0.8), calc(var(--run-y) * 0.8))
+      rotate(calc(var(--run-r) * 0.8));
+  }
+}
+
+/* Sag, on the filtered layer (segments and halo together): down by up to 8% x --sag during a
+   misfire (scores 0 to 6), and up to 6% x --hot during a shimmer (8.5 to 10) */
+@keyframes volt-sag {
+  0%,
+  10%,
+  13%,
+  16.5%,
+  17.5%,
+  30%,
+  32%,
+  50%,
+  53.5%,
+  64%,
+  66%,
+  80%,
+  81.5%,
+  90%,
+  92%,
+  100% {
+    opacity: 1;
+  }
+  10.5%,
+  12.5%,
+  50.5%,
+  53% {
+    opacity: calc(1 - 0.08 * var(--sag));
+  }
+  17% {
+    opacity: calc(1 - 0.05 * var(--sag));
+  }
+  80.5% {
+    opacity: calc(1 - 0.04 * var(--sag));
+  }
+  31%,
+  65%,
+  91% {
+    opacity: calc(1 - 0.06 * var(--hot));
+  }
+}
+
+/* Every score display carries the current; the phase follows the score so neighbours do not
+   fire in step. An iteration count of 0 means the animation never runs: volt-arc when g = 0
+   (3 and under), volt-crackle when g² = 1 (10), volt-sag when --sag and --hot are both 0 (6 to
+   8.5). Longhands, so a browser that rejects a computed count only loses that count. */
+@media (prefers-reduced-motion: no-preference) {
+  .score-disc::after,
+  .criterion-gauge::after,
+  .stats-histogram-fill::after {
+    opacity: var(--g2);
+    animation-name: volt-arc, volt-crackle;
+    animation-duration: calc(3.4s - 2.3s * var(--g)), 4.7s;
+    animation-timing-function: linear;
+    animation-delay: calc(var(--score, 0) * -0.29s), calc(var(--score, 0) * -0.37s);
+    animation-iteration-count: calc(var(--g) * 1e9), calc((1 - var(--g2)) * 1e9);
+  }
+  .score-ring,
+  .criterion-gauge::before,
+  .stats-histogram-fill::before {
+    animation-name: volt-sag;
+    animation-duration: 4.7s;
+    animation-timing-function: linear;
+    animation-delay: calc(var(--score, 0) * -0.37s);
+    animation-iteration-count: calc((var(--sag) + var(--hot)) * 1e9);
+  }
+  .stats-histogram-empty .stats-histogram-fill::before,
+  .stats-histogram-empty .stats-histogram-fill::after {
+    animation: none;
+  }
+  .stats-histogram-empty .stats-histogram-fill::after {
+    opacity: 0;
   }
 }
 

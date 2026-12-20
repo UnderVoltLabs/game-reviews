@@ -11,9 +11,7 @@
       {% for genre in genres %}
         <li class="glow-frame">
           <a href="{% url 'tags:detail' genre.slug %}" class="panel genre-card">
-            <span class="genre-covers" aria-hidden="true">
-              {% for cover in genre.covers %}<img src="{{ cover }}" alt="" loading="lazy">{% empty %}<span class="genre-covers-empty"></span>{% endfor %}
-            </span>
+            {% include "tags/_genre_icon.html" with slug=genre.slug %}
             <span class="genre-card-body">
               <span class="genre-card-name">{{ genre.name }}</span>
               <span class="label">{% blocktranslate trimmed count count=genre.game_count %}{{ count }} jeu{% plural %}{{ count }} jeux{% endblocktranslate %}</span>

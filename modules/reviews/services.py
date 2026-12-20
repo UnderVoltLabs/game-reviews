@@ -348,48 +348,25 @@ def _latest_review_by_game(game_ids: Iterable[int]) -> dict[int, Review]:
     return latest
 
 
-# Covers shown on a genre card.
-GENRE_COVERS = 4
-
-
 @dataclass(frozen=True, slots=True)
 class GenreCard:
-    """One genre on the genres page: its games, the average of their reviews, a few covers."""
+    """One genre on the genres page: its games and the average of their latest reviews."""
 
     name: str
     slug: str
     game_count: int
     reviewed_count: int
     average_score: float | None
-    covers: list[str]
 
 
 def genre_cards() -> list[GenreCard]:
-    """Return every genre with the average of its games' latest reviews and up to 4 covers."""
+    """Return every genre with its game count and the average of its games' latest reviews."""
     tags = tags_services.list_tags()
     ids_by_tag = tags_services.game_ids_by_tag()
-    all_ids = {game_id for ids in ids_by_tag.values() for game_id in ids}
-    games = games_services.get_game_summaries(all_ids)
-    latest = _latest_review_by_game(all_ids)
+    latest = _latest_review_by_game({game_id for ids in ids_by_tag.values() for game_id in ids})
     cards = []
     for tag in tags:
-        ids = [game_id for game_id in ids_by_tag.get(tag.slug, []) if game_id in games]
-        scores = [latest[game_id].score for game_id in ids if game_id in latest]
-        # Best reviewed games first, then the untested ones by title.
-        ordered = sorted(
-            ids,
-            key=lambda game_id: (
-                game_id not in latest,
-                -latest[game_id].score if game_id in latest else Decimal(0),
-                games[game_id].title.casefold(),
-            ),
-        )
-        covers = [
-            url
-            for game_id in ordered
-            for url in [games[game_id].box_3d_url or games[game_id].image_url]
-            if url
-        ]
+        scores = [latest[i].score for i in ids_by_tag.get(tag.slug, []) if i in latest]
         cards.append(
             GenreCard(
                 name=tag.name,
@@ -397,7 +374,6 @@ def genre_cards() -> list[GenreCard]:
                 game_count=tag.game_count,
                 reviewed_count=len(scores),
                 average_score=one_decimal(value=sum(scores) / len(scores)) if scores else None,
-                covers=covers[:GENRE_COVERS],
             )
         )
     return cards

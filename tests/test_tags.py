@@ -736,24 +736,31 @@ def test_list_view_average_rounds_half_up(client: Client) -> None:
 
 
 @pytest.mark.django_db
-def test_list_view_shows_the_covers(client: Client, media_dir: Path) -> None:
-    """A genre card shows its covers; a genre without any image shows the empty slot."""
-    boxed = _imaged_game(media_dir, "Boxed", ("box_2d", "box_3d"))
-    covered = _imaged_game(media_dir, "Covered", ("box_2d",))
-    _scored(boxed, 9)
-    _genre("action", boxed, covered)
-    _genre("rpg", _game("Bare"))
-    games = games_services.get_game_summaries([boxed, covered])
+@pytest.mark.parametrize(
+    ("slug", "icon"),
+    [
+        ("plateforme-shooter-scrolling", "shooter"),
+        ("action-aventure", "adventure"),
+        ("plateforme-run-jump", "platform"),
+        ("action", "action"),
+        ("compilation", "compilation"),
+        ("course", "racing"),
+        ("jeu-de-role-rpg", "rpg"),
+        ("divers", "generic"),
+    ],
+)
+def test_list_view_shows_one_icon_per_genre_without_covers(
+    client: Client, media_dir: Path, slug: str, icon: str
+) -> None:
+    """Each genre card shows one pictogram picked by slug keyword, and no cover image."""
+    _genre(slug, _imaged_game(media_dir, "Boxed", ("box_2d", "box_3d")))
 
     html = client.get("/genres/").content.decode()
 
-    action, _, rpg = html.partition('href="/genres/rpg/"')
-    assert action.index(f'src="{games[boxed].box_3d_url}"') < action.index(
-        f'src="{games[covered].image_url}"'
-    )
-    assert "genre-covers-empty" not in action
-    assert "genre-covers-empty" in rpg
-    assert "<img" not in rpg
+    card = html.split(f'href="/genres/{slug}/"', 1)[1].split("</a>", 1)[0]
+    assert card.count('<svg class="genre-icon"') == 1
+    assert f'data-icon="{icon}"' in card
+    assert "<img" not in card
 
 
 @pytest.mark.django_db
@@ -930,3 +937,42 @@ def test_admin_anonymous_is_redirected_to_login(client: Client) -> None:
 
         assert response.status_code == 302
         assert "/login/" in response["Location"]
+
+
+@pytest.mark.parametrize(
+    ("slug", "icon"),
+    [
+        ("shoot-em-up", "shooter"),
+        ("tir", "shooter"),
+        ("fps", "shooter"),
+        ("course-automobile", "racing"),
+        ("combat", "fighting"),
+        ("beat-them-all", "fighting"),
+        ("sport-football", "sport"),
+        ("rpg", "rpg"),
+        ("role-playing", "rpg"),
+        ("strategie", "strategy"),
+        ("reflexion", "puzzle"),
+        ("puzzle-game", "puzzle"),
+        ("simulation-vol", "simulation"),
+        ("plateforme", "platform"),
+        ("platform", "platform"),
+        ("aventure", "adventure"),
+        ("action", "action"),
+        ("compilation", "compilation"),
+        ("divers", "generic"),
+        ("", "generic"),
+        # Most specific first, and short words only match whole slug words.
+        ("plateforme-shooter-scrolling", "shooter"),
+        ("action-aventure", "adventure"),
+        ("course-de-combat", "racing"),
+        ("tirelire", "generic"),
+        ("transport", "generic"),
+        ("controle", "generic"),
+    ],
+)
+def test_genre_icon_picks_by_slug_keyword(slug: str, icon: str) -> None:
+    """The genre_icon tag maps a slug to its pictogram, most specific keyword first."""
+    from modules.tags.templatetags.genre_icons import genre_icon
+
+    assert genre_icon(slug) == icon
