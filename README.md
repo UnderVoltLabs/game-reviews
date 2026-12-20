@@ -4,8 +4,8 @@
 
 A personal video game review site, built as a clean **modular monolith**:
 a small Django app with strict module boundaries, typed code, tests, and a
-fully containerized setup. The interface is in French; code, comments and
-commits are in English.
+fully containerized setup. The public site is in French (default) and English
+(under `/en/`); the admin stays in French; code, comments and commits are in English.
 
 ## Goal
 
@@ -30,10 +30,17 @@ The site is a motherboard seen from above, in the dark, lit by a single cyan neo
 - **Home page**: a processor chip with pins and circuit traces running to the page edges.
   It lights up like a neon tube on load, and current pulses run along two traces. Its lid is
   silkscreened with the logo, a part number and the stats (review count, average score).
-- **Scores**: a 10-segment gauge; the higher the score, the brighter its glow.
+- **Scores**: a 10-segment gauge (a disc on cards, bars on the game page and stats). The score
+  sets its colour (dead steel grey, azure, then cyan with a white core) and its electric aura:
+  jagged arcs that crackle more often the higher the score.
+- **Game page**: the game's metadata sits in a hero over its fanart, next to a looping video;
+  the review is a set of criteria gauges woven with screenshots.
+- **Stats** ("Banc de mesure"): key figures, best and lowest review, criteria averages, the score
+  distribution and the average per platform, with no chart library.
+- **Genres**: one neon pictogram per genre, and each genre's reviewed games, best first.
 - **Header**: its bottom border is a trace that a pulse lights up on hover or focus.
-- **Accessibility**: WCAG AA contrast, flicker kept under 3 flashes a second, and no
-  animation under `prefers-reduced-motion`.
+- **Accessibility**: WCAG AA contrast; the arcs' flicker stays far under the WCAG 2.3.1
+  flash-area threshold (budget in DESIGN.md); nothing moves under `prefers-reduced-motion`.
 
 The logo's original is `frontend/brand/logo-source.jpg`; the served files in `static/img/`
 (logo, favicons) are cut out of its black background.
@@ -45,10 +52,12 @@ Business code lives in `modules/`. Each module exposes its public API in
 
 | Module | Role |
 |--------|------|
-| `games` | Games (title, platform, cover art) |
-| `reviews` | Reviews (game, score out of 10, text, date) and the home page |
-| `stats` | Statistics (review count, average score), loaded by HTMX |
-| `catalog` | ScreenScraper client to fetch cover art (empty for now) |
+| `games` | Games (title, platform, ScreenScraper metadata, cover and media files) |
+| `reviews` | Reviews: one 0–10 score per criterion, weighted into the review score (no text); the home page and the game page |
+| `stats` | The "Banc de mesure" stats page and the home chip's stats fragment (HTMX) |
+| `tags` | Genre tags and their pictograms; the genre pages |
+| `filters` | Review search by platform, score range and sort (HTMX results) |
+| `catalog` | ScreenScraper client and admin import: a game and its media are imported once, all-or-nothing; the public site never calls ScreenScraper |
 | `accounts` | Admin lock-down: two-factor login, `setup_admin_2fa` command |
 
 Rules:
@@ -93,7 +102,9 @@ docker compose exec web python manage.py setup_admin_2fa <username>   # two-fact
 ```
 
 - Site: http://localhost:8000
+- English version: http://localhost:8000/en/
 - Admin (games and reviews): http://localhost:8000/admin/ (or the `ADMIN_URL` you set)
+- Games imported before the English version: `docker compose exec web python manage.py fill_english_texts` fetches their English synopsis and genre names.
 
 The admin needs a password **and** a code from an authenticator app (see below).
 
@@ -176,6 +187,25 @@ uv run mypy .
 ```
 
 `pytest` and `mypy` use `config/settings_test.py`, which provides default values: no `.env` needed.
+It pins the admin, HTTPS and ScreenScraper keys, so a shell that sourced `.env` changes nothing,
+and refuses the real database.
+
+The suite is kept to the essentials (about 220 tests, a few seconds): what would hurt in
+production. That covers:
+- the admin's two-factor login and lockout;
+- media serving;
+- the all-or-nothing ScreenScraper import;
+- the weighted scores and their database constraints;
+- stats, genres and translations;
+- a French/English smoke test of every public page.
+
+`tests/test_security.py` adds:
+- CSRF;
+- download size and content checks;
+- production defaults;
+- no external call from public pages;
+- SQL-injection payloads on every user input;
+- a guard that keeps app code free of raw SQL.
 
 ## Progress
 
@@ -190,8 +220,14 @@ uv run mypy .
 | `/new-feature` agent pipeline (design, tester, security, reviewer) | ✅ Done |
 | Hardware design: home chip scene, neon, score gauge | ✅ Done |
 | Logo and favicon | ✅ Done |
-| ScreenScraper client (cover art) | ⬜ Planned |
-| Public review pages | ⬜ Planned |
+| Filters, genres and stats pages | ✅ Done |
+| ScreenScraper import (metadata, media, video) | ✅ Done |
+| Criteria-based reviews (weighted score) | ✅ Done |
+| Live game page (fanart hero, looping video, criteria gauges) | ✅ Done |
+| English version | ✅ Done |
+| Stats and genres rebuild, electric score aura | ✅ Done |
+| Admin two-factor login, secret path, lockout | ✅ Done |
+| Deployment (HTTPS proxy, production settings) | ⬜ Planned |
 
 ## Log
 
@@ -206,3 +242,10 @@ uv run mypy .
 - `/new-feature` now runs the `design` (if needed), `tester`, `security` (must answer `PASS`) and `reviewer` agents before the PR.
 - The guard hooks now recognize agent-team teammates (`agent_identity.py`) and fail closed on an unknown agent; teammates are pinned to in-process mode.
 - The Bash guard accepts `git -C <project dir>`, and refuses backslashes and carriage returns.
+- Added filters, genre tags and the stats fragment, then the ScreenScraper import (all-or-nothing, pinned media hosts, retries).
+- Reviews became a set of weighted criteria (no text); the score is computed.
+- Rebuilt the game page: fanart hero, looping video with sound controls, criteria woven with screenshots; videos now load and loop through HTTP Range responses.
+- Added the English version (`/en/`), with English synopses and genre names from ScreenScraper.
+- Rebuilt the stats ("Banc de mesure") and genre pages; scores now carry an electric aura that grows with the score; one pictogram per genre.
+- Locked down the admin: TOTP two-factor login (Microsoft Authenticator compatible), secret `ADMIN_URL`, lockout after 5 failed logins.
+- Trimmed the test suite to the essentials and added security tests (CSRF, downloads, SQL injection).
