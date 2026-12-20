@@ -14,9 +14,15 @@ os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", "postgres://undervolt:undervolt@localhost:5433/undervolt"
 )
 
-# Admin and HTTPS keys pinned to their defaults, so a shell that sourced .env cannot change them.
+# Admin, HTTPS and ScreenScraper keys pinned to safe defaults, so a shell that sourced .env cannot
+# change them (and no test can reach the real ScreenScraper API with real credentials).
 os.environ.update(
     {
+        "SCREENSCRAPER_DEVID": "",
+        "SCREENSCRAPER_DEVPASSWORD": "",
+        "SCREENSCRAPER_SOFTNAME": "",
+        "SCREENSCRAPER_SSID": "",
+        "SCREENSCRAPER_SSPASSWORD": "",
         "ADMIN_URL": "admin/",
         "ADMIN_LOGIN_FAILURE_LIMIT": "5",
         "ADMIN_LOCKOUT_MINUTES": "15",
