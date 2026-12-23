@@ -4,6 +4,39 @@
 @source "../templates";
 @source "../modules";
 
+/* Fonts served by the site itself (static/fonts/, SIL OFL, licenses alongside): no request to
+   Google, so a visit sends nobody's address anywhere. Latin subset only (French and English,
+   with accents, oe ligature and typographic quotes). The path is relative to static/css/, and
+   collectstatic rewrites it to the hashed file names. */
+@font-face {
+  font-family: "Barlow";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/barlow-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Barlow";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../fonts/barlow-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Michroma";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/michroma-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Share Tech Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/share-tech-mono-400.woff2") format("woff2");
+}
+
 @theme {
   /* Colors (cold only) */
   --color-bg: #000308;
