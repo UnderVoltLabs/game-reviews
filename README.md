@@ -112,7 +112,7 @@ The `web` container applies migrations on startup, then runs gunicorn.
 
 ## Deploy
 
-Production runs with `compose.prod.yaml` in a Proxmox LXC with Docker, reached through Tailscale:
+The site is live. Production runs with `compose.prod.yaml` in a Proxmox LXC with Docker, reached through Tailscale:
 - HTTPS at `https://undervolt.<tailnet>.ts.net`, with nothing exposed to the internet;
 - Caddy in front of gunicorn, serving `media/`;
 - a backup script.
@@ -237,7 +237,7 @@ production. That covers:
 | English version | ✅ Done |
 | Stats and genres rebuild, electric score aura | ✅ Done |
 | Admin two-factor login, secret path, lockout | ✅ Done |
-| Deployment: Proxmox LXC, Docker, Tailscale HTTPS, Caddy, backups | ✅ Ready |
+| Deployment: Proxmox LXC, Docker, Tailscale HTTPS, Caddy, backups | ✅ Done |
 
 ## Log
 
@@ -260,3 +260,4 @@ production. That covers:
 - Locked down the admin: TOTP two-factor login (Microsoft Authenticator compatible), secret `ADMIN_URL`, lockout after 5 failed logins.
 - Trimmed the test suite to the essentials and added security tests (CSRF, downloads, SQL injection).
 - Added the production stack (`compose.prod.yaml`, `deploy/`): Tailscale HTTPS in userspace mode, Caddy for media and proxy headers, backups, and a Proxmox LXC guide.
+- Deployed the site to production on the Proxmox LXC.
