@@ -8,9 +8,8 @@
   <link rel="icon" href="{% static 'img/favicon.ico' %}" sizes="48x48">
   <link rel="icon" href="{% static 'img/icon-192.png' %}" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="{% static 'img/apple-touch-icon.png' %}">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Michroma&family=Share+Tech+Mono&display=swap">
+  <link rel="preload" href="{% static 'fonts/michroma-400.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{% static 'fonts/barlow-400.woff2' %}" as="font" type="font/woff2" crossorigin>
   {% for link in language_links %}<link rel="alternate" hreflang="{{ link.code }}" href="{{ link.absolute_url }}">
   {% endfor %}{% for link in language_links %}{% if link.code == "fr" %}<link rel="alternate" hreflang="x-default" href="{{ link.absolute_url }}">
   {% endif %}{% endfor %}{% tailwind_css %}
@@ -50,7 +49,10 @@
 
   <footer class="border-t border-line-dim">
     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-8 sm:px-8">
-      <p class="label">{% translate "Moins de volts, plus d'avis." %}</p>
+      <div class="flex flex-col gap-2">
+        <p class="label">{% translate "Moins de volts, plus d'avis." %}</p>
+        <p class="label text-muted">{% blocktranslate trimmed %}Jaquettes, captures et vidéos © leurs éditeurs respectifs. Données fournies par <a href="https://www.screenscraper.fr/" rel="noopener" class="underline hover:text-cyan">ScreenScraper</a>.{% endblocktranslate %}</p>
+      </div>
       {# Pauses the ambient animations (WCAG 2.2.2): fixed name, state in aria-pressed, visible state word aria-hidden; effects.js shows it #}
       <button type="button" class="effects-switch label" data-effects-switch aria-pressed="true" hidden
               data-label-on="{% translate "activés" %}" data-label-off="{% translate "en pause" %}">

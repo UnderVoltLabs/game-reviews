@@ -265,3 +265,12 @@ msgstr "on"
 
 msgid "en pause"
 msgstr "paused"
+
+msgid ""
+"Jaquettes, captures et vidéos © leurs éditeurs respectifs. Données fournies "
+"par <a href=\"https://www.screenscraper.fr/\" rel=\"noopener\" class="
+"\"underline hover:text-cyan\">ScreenScraper</a>."
+msgstr ""
+"Box art, screenshots and videos © their respective publishers. Data "
+"provided by <a href=\"https://www.screenscraper.fr/\" rel=\"noopener\" "
+"class=\"underline hover:text-cyan\">ScreenScraper</a>."

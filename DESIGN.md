@@ -287,6 +287,7 @@ Humour hardware léger : quelques clins d'œil (banc d'essai, mise sous tension,
 
 ## Typo
 Michroma (large, technique) pour le titre, les titres de section, les noms de jeux et de genres, et les chiffres (notes du disque et des critères, compteur de reviews des stats). Barlow pour le texte. Share Tech Mono pour les étiquettes et métadonnées courtes, toujours en majuscules. Jamais Michroma ni Share Tech Mono pour un paragraphe.
+Les trois polices sont servies par le site lui-même (`static/fonts/`, sous-ensemble latin, licence SIL OFL), jamais depuis Google : une visite n'envoie l'adresse de personne ailleurs. Une nouvelle graisse ou police s'ajoute là, avec son `@font-face`.
 
 ## Lisibilité
 - Texte courant blanc ou `text-soft`, jamais en cyan sur plus d'une ligne. Contraste WCAG AA partout.
