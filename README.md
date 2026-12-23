@@ -110,6 +110,16 @@ The admin needs a password **and** a code from an authenticator app (see below).
 
 The `web` container applies migrations on startup, then runs gunicorn.
 
+## Deploy
+
+Production runs with `compose.prod.yaml` in a Proxmox LXC with Docker, reached through Tailscale:
+- HTTPS at `https://undervolt.<tailnet>.ts.net`, with nothing exposed to the internet;
+- Caddy in front of gunicorn, serving `media/`;
+- a backup script.
+
+Step-by-step guide, including the LXC settings and why each one matters:
+[deploy/README.md](deploy/README.md).
+
 ## Local development
 
 PostgreSQL runs in Docker, Django runs on the host:
@@ -227,7 +237,7 @@ production. That covers:
 | English version | ✅ Done |
 | Stats and genres rebuild, electric score aura | ✅ Done |
 | Admin two-factor login, secret path, lockout | ✅ Done |
-| Deployment (HTTPS proxy, production settings) | ⬜ Planned |
+| Deployment: Proxmox LXC, Docker, Tailscale HTTPS, Caddy, backups | ✅ Ready |
 
 ## Log
 
@@ -249,3 +259,4 @@ production. That covers:
 - Rebuilt the stats ("Banc de mesure") and genre pages; scores now carry an electric aura that grows with the score; one pictogram per genre.
 - Locked down the admin: TOTP two-factor login (Microsoft Authenticator compatible), secret `ADMIN_URL`, lockout after 5 failed logins.
 - Trimmed the test suite to the essentials and added security tests (CSRF, downloads, SQL injection).
+- Added the production stack (`compose.prod.yaml`, `deploy/`): Tailscale HTTPS in userspace mode, Caddy for media and proxy headers, backups, and a Proxmox LXC guide.
